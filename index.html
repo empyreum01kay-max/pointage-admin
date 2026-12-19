@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pointage">
+<title>Pointage – Administration</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script src="msal-browser.min.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="entete">
+  <img src="logo.png" alt="Empyreum" class="logo">
+  <nav id="onglets" class="onglets" hidden>
+    <button class="onglet actif" data-vue="collaborateurs">Collaborateurs</button>
+    <button class="onglet" data-vue="journee">Journée</button>
+  </nav>
+  <div class="entete-droite">
+    <div class="horloge" id="horloge"></div>
+    <div class="date" id="date"></div>
+  </div>
+</header>
+
+<main>
+  <section id="vue-connexion" class="carte connexion" hidden>
+    <h1>Administration</h1>
+    <p class="discret">Connectez-vous avec votre compte Microsoft 365. Seuls les comptes qui ont accès au dossier Pointage dans SharePoint peuvent l'utiliser.</p>
+    <p class="erreur" id="connexion-erreur"></p>
+    <button class="btn microsoft large" id="btn-connexion" type="button">
+      <svg viewBox="0 0 21 21" aria-hidden="true"><rect width="10" height="10" fill="#F25022"/><rect x="11" width="10" height="10" fill="#7FBA00"/><rect y="11" width="10" height="10" fill="#00A4EF"/><rect x="11" y="11" width="10" height="10" fill="#FFB900"/></svg>
+      Se connecter avec Microsoft
+    </button>
+  </section>
+
+  <section id="vue-collaborateurs" hidden>
+    <div id="avertissements" class="avertissement" hidden></div>
+    <div class="barre">
+      <div>
+        <h1>Collaborateurs</h1>
+        <p class="discret" id="resume-collab"></p>
+      </div>
+      <div class="barre-actions">
+        <input type="search" id="recherche" placeholder="Rechercher…">
+        <button class="btn vert" id="btn-ajouter">+ Ajouter</button>
+      </div>
+    </div>
+    <div class="carte tableau">
+      <table>
+        <thead><tr><th>Collaborateur</th><th>Aujourd'hui</th><th>Code PIN</th><th class="droite">Actions</th></tr></thead>
+        <tbody id="liste-collab"></tbody>
+      </table>
+      <p class="vide" id="vide-collab" hidden>Aucun collaborateur. Touchez « + Ajouter ».</p>
+    </div>
+  </section>
+
+  <section id="vue-journee" hidden>
+    <div class="barre">
+      <div>
+        <h1>Journée</h1>
+        <p class="discret" id="resume-jour"></p>
+      </div>
+      <div class="barre-actions"><input type="date" id="choix-date"></div>
+    </div>
+    <div class="tuiles" id="tuiles-jour"></div>
+    <div class="carte tableau">
+      <table>
+        <thead><tr><th>Collaborateur</th><th>Entrée</th><th>Sortie</th><th>Pauses</th><th>Inactivité</th><th>Temps net</th><th>Remarques</th></tr></thead>
+        <tbody id="liste-jour"></tbody>
+      </table>
+      <p class="vide" id="vide-jour" hidden>Aucun collaborateur actif.</p>
+    </div>
+  </section>
+</main>
+
+<footer id="pied" class="pied" hidden>
+  <span id="pied-texte"></span>
+  <span><span class="compte" id="compte"></span> · <button class="lien" id="btn-actualiser">Actualiser</button> · <button class="lien" id="btn-deconnexion">Se déconnecter</button></span>
+</footer>
+
+<dialog id="dlg-fiche">
+  <form id="form-fiche" method="dialog">
+    <h2 id="fiche-titre">Nouveau collaborateur</h2>
+    <label>Nom et prénom<input id="f-nom" required maxlength="80"></label>
+    <label>Identifiant<input id="f-id" required maxlength="40" pattern="[a-z0-9][a-z0-9._\-]{1,40}" autocapitalize="off" autocorrect="off"><small class="discret">Utilisé sur le PC du collaborateur, ex. jean.dupont</small></label>
+    <label>E-mail Microsoft 365<input id="f-email" type="email" maxlength="120" autocapitalize="off"><small class="discret">Son dossier SharePoint personnel est partagé avec cette adresse.</small></label>
+    <label class="case"><input type="checkbox" id="f-actif" checked> Actif (pointe et apparaît dans le rapport)</label>
+    <p class="erreur" id="fiche-erreur"></p>
+    <div class="boutons">
+      <button class="btn gris" value="annuler" formnovalidate>Annuler</button>
+      <button class="btn sombre" value="ok">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirmer">
+  <form method="dialog">
+    <h2 id="conf-titre"></h2>
+    <p id="conf-texte"></p>
+    <div class="boutons">
+      <button class="btn gris" value="non">Annuler</button>
+      <button class="btn sombre" value="oui" id="conf-oui">Confirmer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-paquet">
+  <form method="dialog">
+    <h2>Installation sur le PC</h2>
+    <p id="paquet-texte"></p>
+    <div class="chemin"><code id="paquet-chemin"></code></div>
+    <ol class="etapes" id="paquet-etapes"></ol>
+    <div class="boutons trois">
+      <button class="btn bleu" type="button" id="btn-partager">Envoyer le lien</button>
+      <button class="btn gris" type="button" id="btn-copier">Copier</button>
+      <button class="btn sombre" value="ok">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>
