@@ -473,7 +473,7 @@ $('form-fiche').addEventListener('submit', async (ev) => {
     await chargerCollaborateurs();
     if (nouveau) {
       const c = collaborateurs.find((x) => x.identifiant === i);
-      if (c && c.email && await confirmer('Installation PC', `Préparer maintenant le dossier et l'installation pour le PC de ${c.nom} ?`, 'Préparer')) creerPaquet(c);
+      if (c && c.email && await confirmer('Installation PC', `Créer maintenant son dossier SharePoint avec l'installation ? Vous recevez ensuite un lien à lui envoyer (e-mail, WhatsApp…) pour son PC.`, 'Créer le lien')) creerPaquet(c);
     }
   } catch (e) { $('fiche-erreur').textContent = e.message; }
   finally { if (bouton) bouton.disabled = false; }
