@@ -633,7 +633,7 @@ async function chargerJournee() {
 horloge(); setInterval(horloge, 1000);
 setInterval(() => { if (!$('vue-connexion').hidden || document.hidden || document.querySelector('dialog[open]') || !racine) return; montrerVue(vue); }, 120000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && racine && $('vue-connexion').hidden && !document.querySelector('dialog[open]')) montrerVue(vue); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 (async () => {
   if (!CFG.clientId || CFG.clientId === 'A-REMPLIR') { afficherConnexion("Application pas encore configurée (config.js : clientId)."); $('btn-connexion').disabled = true; return; }
   try { await initialiserMsal(); }
