@@ -13,7 +13,7 @@ const ORDRE = { ENTREE: 1, PAUSE_FIN: 2, INACTIF_FIN: 3, INACTIF_DEBUT: 4, PAUSE
 const $ = (id) => document.getElementById(id);
 let pca = null, compte = null, racine = null;
 let employes = [], etagEmployes = null, collaborateurs = [];
-let vue = 'collaborateurs';
+let vue = 'journee';
 
 function el(tag, attrs = {}, ...enfants) {
   const e = document.createElement(tag);
@@ -586,8 +586,12 @@ $('btn-partager').addEventListener('click', () => {
 $('choix-date').value = jourIso();
 $('choix-date').addEventListener('change', chargerJournee);
 
-function tuile(titre, valeur, couleur) {
-  return el('div', { class: 'tuile ' + couleur }, el('div', { class: 't', text: titre }), el('div', { class: 'v', text: String(valeur) }));
+const ORDRE_ETAT = { PRESENT: 0, PAUSE: 1, ABSENT: 2 };
+function compteur(valeur, titre, cls) {
+  return el('div', { class: 'compteur ' + cls }, el('span', { class: 'n', text: String(valeur) }), el('span', { class: 't', text: titre }));
+}
+function detail(titre, valeur, sous) {
+  return el('div', { class: 'd' }, el('span', { class: 't', text: titre }), el('span', { class: 'v', text: valeur }), sous ? el('span', { class: 's', text: sous }) : null);
 }
 
 async function chargerJournee() {
@@ -597,32 +601,38 @@ async function chargerJournee() {
       if (!employes.length) await chargerEmployes();
       const actifs = employes.filter(estActif);
       const donnees = actifs.length ? await lireJournees(actifs.map(ident), jour, false) : {};
-      const lignes = actifs.map((e) => ({ nom: e.Nom || ident(e), jour: donnees[ident(e)].jour }));
+      const lignes = actifs.map((e) => ({ id: ident(e), nom: e.Nom || ident(e), jour: donnees[ident(e)].jour }));
+      const rang = (l) => l.jour.pointe ? ORDRE_ETAT[l.jour.etat] : 3;
+      lignes.sort((a, b) => (rang(a) - rang(b)) || a.nom.localeCompare(b.nom, 'fr'));
       const pointes = lignes.filter((l) => l.jour.pointe);
       $('tuiles-jour').replaceChildren(
-        tuile('Présents', lignes.filter((l) => l.jour.etat === 'PRESENT').length, 'vert'),
-        tuile('En pause', lignes.filter((l) => l.jour.etat === 'PAUSE').length, 'orange'),
-        tuile('Sortis', pointes.filter((l) => l.jour.etat === 'ABSENT').length, 'gris'),
-        tuile('Sans pointage', lignes.length - pointes.length, 'bleu'));
+        compteur(lignes.filter((l) => l.jour.etat === 'PRESENT').length, 'présents', 'vert'),
+        compteur(lignes.filter((l) => l.jour.etat === 'PAUSE').length, 'en pause', 'orange'),
+        compteur(pointes.filter((l) => l.jour.etat === 'ABSENT').length, 'sortis', 'gris'),
+        compteur(lignes.length - pointes.length, 'absents', 'bleu'));
+      $('titre-jour').textContent = jour === jourIso() ? "Aujourd'hui" : 'Journée';
       $('resume-jour').textContent = new Date(jour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-      const tb = $('liste-jour');
-      tb.replaceChildren();
+      const liste = $('liste-jour');
+      const ouverts = new Set([...liste.querySelectorAll('.personne.ouvert')].map((x) => x.dataset.id));
+      liste.replaceChildren();
       for (const l of lignes) {
         const j = l.jour;
-        const rem = el('td', { 'data-label': 'Remarques' });
-        if (!j.pointe) rem.append(el('span', { class: 'discret', text: 'Pas de pointage' }));
-        for (const r of j.remarques) rem.append(el('div', { class: 'remarque', text: r }));
-        const sortie = el('td', { 'data-label': 'Sortie' }, el('span', { text: j.sortie }));
-        if (j.sortieAuto) sortie.append(el('div', { class: 'remarque', text: 'Auto-Sortie' }));
-        else if (j.etat !== 'ABSENT') sortie.replaceChildren(pastilleJour(j));
-        tb.append(el('tr', {},
-          el('td', {}, el('div', { class: 'nom', text: l.nom })),
-          el('td', { 'data-label': 'Entrée', text: j.entree }),
-          sortie,
-          el('td', { 'data-label': 'Pauses' }, el('div', { text: `${j.pauses} (${j.nbPauses})` }), el('div', { class: 'detail', text: j.periodesPause.join(', ') })),
-          el('td', { 'data-label': 'Inactivité' }, el('div', { text: `${j.inactivite} (${j.nbInactivites})` }), el('div', { class: 'detail', text: j.periodesInactivite.join(', ') })),
-          el('td', { 'data-label': 'Temps net' }, el('strong', { text: j.net })),
-          rem));
+        const etat = !j.pointe ? 'AUCUN' : (j.etat === 'ABSENT' ? 'SORTI' : j.etat);
+        const statut = !j.pointe ? 'Pas encore pointé' : j.statut;
+        const alerte = j.remarques.length > 0;
+        const ligne = el('button', { class: 'resume', type: 'button' },
+          el('span', { class: 'point ' + etat }),
+          el('span', { class: 'qui' }, el('span', { class: 'nom', text: l.nom }), el('span', { class: 'statut', text: statut + (alerte ? '  ⚠' : '') })),
+          el('span', { class: 'net', text: j.pointe ? j.net : '' }));
+        const det = el('div', { class: 'details' },
+          detail('Entrée', j.entree), detail('Sortie', j.sortieAuto ? j.sortie + ' (auto)' : j.sortie),
+          detail('Pauses', `${j.pauses} (${j.nbPauses})`, j.periodesPause.join(', ')),
+          detail('Inactivité', `${j.inactivite} (${j.nbInactivites})`, j.periodesInactivite.join(', ')),
+          detail('Temps net', j.net), detail('Actif', j.actif));
+        if (alerte) det.append(el('div', { class: 'remarques' }, ...j.remarques.map((r) => el('div', { class: 'remarque', text: r }))));
+        const carte = el('div', { class: 'personne ' + etat + (ouverts.has(l.id) ? ' ouvert' : ''), 'data-id': l.id }, ligne, det);
+        ligne.addEventListener('click', () => carte.classList.toggle('ouvert'));
+        liste.append(carte);
       }
       $('vide-jour').hidden = lignes.length > 0;
     } catch (e) { toast(e.message, true); }

@@ -19,8 +19,8 @@
 <header class="entete">
   <img src="logo.png" alt="Empyreum" class="logo">
   <nav id="onglets" class="onglets" hidden>
-    <button class="onglet actif" data-vue="collaborateurs">Collaborateurs</button>
-    <button class="onglet" data-vue="journee">Journée</button>
+    <button class="onglet actif" data-vue="journee">Journée</button>
+    <button class="onglet" data-vue="collaborateurs">Collaborateurs</button>
   </nav>
   <div class="entete-droite">
     <div class="horloge" id="horloge"></div>
@@ -61,21 +61,16 @@
   </section>
 
   <section id="vue-journee" hidden>
-    <div class="barre">
+    <div class="barre-jour">
       <div>
-        <h1>Journée</h1>
+        <h1 id="titre-jour">Aujourd'hui</h1>
         <p class="discret" id="resume-jour"></p>
       </div>
-      <div class="barre-actions"><input type="date" id="choix-date"></div>
+      <input type="date" id="choix-date" aria-label="Date">
     </div>
-    <div class="tuiles" id="tuiles-jour"></div>
-    <div class="carte tableau">
-      <table>
-        <thead><tr><th>Collaborateur</th><th>Entrée</th><th>Sortie</th><th>Pauses</th><th>Inactivité</th><th>Temps net</th><th>Remarques</th></tr></thead>
-        <tbody id="liste-jour"></tbody>
-      </table>
-      <p class="vide" id="vide-jour" hidden>Aucun collaborateur actif.</p>
-    </div>
+    <div class="compteurs" id="tuiles-jour"></div>
+    <div class="liste-jour" id="liste-jour"></div>
+    <p class="vide carte" id="vide-jour" hidden>Aucun collaborateur actif.</p>
   </section>
 </main>
 

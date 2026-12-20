@@ -146,3 +146,35 @@ dialog input:not([type=checkbox]) { width: 100%; }
 .etapes li { margin: 4px 0; }
 .boutons.trois { flex-wrap: wrap; }
 .actions .btn.rouge { color: #B91C1C; }
+
+/* Journee : vue compacte */
+.barre-jour { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.barre-jour h1 { font-size: 20px; }
+.barre-jour input[type=date] { padding: 8px 10px; font-size: 14px; }
+.compteurs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.compteur { background: #fff; border-radius: 10px; box-shadow: var(--ombre); padding: 8px 6px; text-align: center; border-top: 4px solid var(--ligne); }
+.compteur .n { display: block; font-size: 22px; font-weight: 700; line-height: 1.1; }
+.compteur .t { display: block; font-size: 11px; color: var(--discret); font-weight: 600; }
+.compteur.vert { border-top-color: var(--vert); } .compteur.orange { border-top-color: var(--orange); }
+.compteur.gris { border-top-color: #9CA3AF; } .compteur.bleu { border-top-color: var(--bleu); }
+.liste-jour { display: flex; flex-direction: column; gap: 8px; }
+.personne { background: #fff; border-radius: 12px; box-shadow: var(--ombre); overflow: hidden; }
+.personne .resume { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; cursor: pointer; }
+.personne .point { width: 12px; height: 12px; border-radius: 50%; flex: none; background: #D1D5DB; }
+.point.PRESENT { background: var(--vert); box-shadow: 0 0 0 4px #DCFCE7; }
+.point.PAUSE { background: var(--orange); box-shadow: 0 0 0 4px #FEF3C7; }
+.point.SORTI { background: #9CA3AF; }
+.personne .qui { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.personne .nom { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.personne .statut { font-size: 13px; color: var(--discret); }
+.personne.PRESENT .statut { color: #15803D; } .personne.PAUSE .statut { color: #B45309; }
+.personne.AUCUN .nom { color: var(--discret); }
+.personne .net { font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.personne .details { display: none; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; padding: 0 14px 14px 38px; }
+.personne.ouvert .details { display: grid; }
+.details .d { display: flex; flex-direction: column; }
+.details .t { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--discret); }
+.details .v { font-size: 14px; font-weight: 600; }
+.details .s { font-size: 12px; color: var(--discret); }
+.details .remarques { grid-column: 1 / -1; }
+@media (max-width: 760px) { .barre-jour h1 { font-size: 18px; } }
