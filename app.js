@@ -330,7 +330,8 @@ async function lireJournees(ids, jour, avecPin) {
       const it = (listes[`${COLLAB}/${i}/Pins`] || []).find((x) => x.name === i + '.json' && x.file);
       if (it) { try { pin = JSON.parse(await telecharger(it)); } catch { pin = null; } }
     }
-    res[i] = { jour: resume(ev, jour), pin: avecPin ? statutPin(pin) : null };
+    const recu = jourListe.filter((x) => x.file && x.lastModifiedDateTime).map((x) => new Date(x.lastModifiedDateTime)).sort((a, b) => b - a)[0];
+    res[i] = { jour: resume(ev, jour), pin: avecPin ? statutPin(pin) : null, recu: recu || null };
   }));
   return res;
 }
@@ -601,7 +602,7 @@ async function chargerJournee() {
       if (!employes.length) await chargerEmployes();
       const actifs = employes.filter(estActif);
       const donnees = actifs.length ? await lireJournees(actifs.map(ident), jour, false) : {};
-      const lignes = actifs.map((e) => ({ id: ident(e), nom: e.Nom || ident(e), jour: donnees[ident(e)].jour }));
+      const lignes = actifs.map((e) => ({ id: ident(e), nom: e.Nom || ident(e), jour: donnees[ident(e)].jour, recu: donnees[ident(e)].recu }));
       const rang = (l) => l.jour.pointe ? ORDRE_ETAT[l.jour.etat] : 3;
       lignes.sort((a, b) => (rang(a) - rang(b)) || a.nom.localeCompare(b.nom, 'fr'));
       const pointes = lignes.filter((l) => l.jour.pointe);
@@ -628,7 +629,8 @@ async function chargerJournee() {
           detail('Entrée', j.entree), detail('Sortie', j.sortieAuto ? j.sortie + ' (auto)' : j.sortie),
           detail('Pauses', `${j.pauses} (${j.nbPauses})`, j.periodesPause.join(', ')),
           detail('Inactivité', `${j.inactivite} (${j.nbInactivites})`, j.periodesInactivite.join(', ')),
-          detail('Temps net', j.net), detail('Actif', j.actif));
+          detail('Temps net', j.net), detail('Actif', j.actif),
+          detail('Reçu dans SharePoint', l.recu ? fmtHeure(l.recu) : '–', l.recu ? 'dernière donnée arrivée du PC' : 'rien reçu ce jour'));
         if (alerte) det.append(el('div', { class: 'remarques' }, ...j.remarques.map((r) => el('div', { class: 'remarque', text: r }))));
         const carte = el('div', { class: 'personne ' + etat + (ouverts.has(l.id) ? ' ouvert' : ''), 'data-id': l.id }, ligne, det);
         ligne.addEventListener('click', () => carte.classList.toggle('ouvert'));
