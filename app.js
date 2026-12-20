@@ -317,7 +317,8 @@ function statutPin(info) {
 // Lit pour chaque identifiant les fichiers du jour (et le PIN si demande)
 async function lireJournees(ids, jour, avecPin) {
   const rels = [];
-  for (const i of ids) { rels.push(`${COLLAB}/${i}/${jour}`); if (avecPin) rels.push(`${COLLAB}/${i}/Pins`); }
+  const aujourdhui = jour === jourIso();
+  for (const i of ids) { rels.push(`${COLLAB}/${i}/${jour}`); if (avecPin) rels.push(`${COLLAB}/${i}/Pins`); if (aujourdhui) rels.push(`${COLLAB}/${i}`); }
   const listes = await listerDossiers(rels);
   const res = {};
   await Promise.all(ids.map(async (i) => {
@@ -331,7 +332,15 @@ async function lireJournees(ids, jour, avecPin) {
       if (it) { try { pin = JSON.parse(await telecharger(it)); } catch { pin = null; } }
     }
     const recu = jourListe.filter((x) => x.file && x.lastModifiedDateTime).map((x) => new Date(x.lastModifiedDateTime)).sort((a, b) => b - a)[0];
-    res[i] = { jour: resume(ev, jour), pin: avecPin ? statutPin(pin) : null, recu: recu || null };
+    // Signe de vie du PC (vie.json, reecrit toutes les 30 min par le client via OneDrive)
+    let vie = null;
+    const itVie = aujourdhui ? (listes[`${COLLAB}/${i}`] || []).find((x) => x.name === 'vie.json' && x.file) : null;
+    if (itVie) {
+      vie = { arrive: new Date(itVie.lastModifiedDateTime) };
+      try { Object.assign(vie, JSON.parse(await telecharger(itVie))); } catch { /* contenu facultatif */ }
+    }
+    res[i] = { jour: resume(ev, jour), pin: avecPin ? statutPin(pin) : null, recu: recu || null, vie,
+      nbClient: lireEvenements(c, 'client').length };
   }));
   return res;
 }
@@ -595,6 +604,27 @@ function detail(titre, valeur, sous) {
   return el('div', { class: 'd' }, el('span', { class: 't', text: titre }), el('span', { class: 'v', text: valeur }), sous ? el('span', { class: 's', text: sous }) : null);
 }
 
+const SILENCE_MAX = 2 * 3600 * 1000;
+// Probleme de synchronisation OneDrive ? Seulement pour quelqu'un de pointe (present / en pause) : jamais le
+// week-end, le soir ou pour un PC eteint apres la Sortie. Renvoie {court, long} ou null.
+function alerteSynchro(l) {
+  const j = l.jour, v = l.vie;
+  if (!v) return null;  // PC encore sans signe de vie (ancienne version) : pas d'alerte
+  const maintenant = Date.now();
+  const ecrit = new Date(v.Ecrit);
+  if (j.pointe && (j.etat === 'PRESENT' || j.etat === 'PAUSE') && maintenant - v.arrive > SILENCE_MAX) {
+    return { court: 'PC silencieux depuis ' + fmtHeure(v.arrive),
+      long: `${l.nom} : pointé(e) mais plus aucun signe du PC depuis ${fmtHeure(v.arrive)}. OneDrive bloqué sur ce PC, ou PC éteint sans Sortie.` };
+  }
+  if (Number(v.EnAttente) > 0) {
+    return { court: 'Pointages en attente sur le PC', long: `${l.nom} : des pointages restent sur le PC (dossier OneDrive pas accessible).` };
+  }
+  if (!isNaN(ecrit) && jourIso(ecrit) === jourIso() && Number(v.EvenementsDuJour) > l.nbClient && maintenant - ecrit > 15 * 60000) {
+    return { court: 'Pointages pas encore arrivés', long: `${l.nom} : le PC a ${v.EvenementsDuJour} pointage(s) aujourd'hui, SharePoint n'en a reçu que ${l.nbClient}. OneDrive en retard sur ce PC.` };
+  }
+  return null;
+}
+
 async function chargerJournee() {
   await occupe('vue-journee', async () => {
     try {
@@ -602,7 +632,12 @@ async function chargerJournee() {
       if (!employes.length) await chargerEmployes();
       const actifs = employes.filter(estActif);
       const donnees = actifs.length ? await lireJournees(actifs.map(ident), jour, false) : {};
-      const lignes = actifs.map((e) => ({ id: ident(e), nom: e.Nom || ident(e), jour: donnees[ident(e)].jour, recu: donnees[ident(e)].recu }));
+      const lignes = actifs.map((e) => ({ id: ident(e), nom: e.Nom || ident(e), ...donnees[ident(e)] }));
+      for (const l of lignes) l.synchro = alerteSynchro(l);
+      const zoneAl = $('alertes-jour');
+      const al = lignes.filter((l) => l.synchro);
+      zoneAl.replaceChildren(...(al.length ? [el('p', { text: 'Synchro OneDrive en retard' })] : []), ...al.map((l) => el('p', { class: 'fin', text: l.synchro.long })));
+      zoneAl.hidden = !al.length;
       const rang = (l) => l.jour.pointe ? ORDRE_ETAT[l.jour.etat] : 3;
       lignes.sort((a, b) => (rang(a) - rang(b)) || a.nom.localeCompare(b.nom, 'fr'));
       const pointes = lignes.filter((l) => l.jour.pointe);
@@ -619,8 +654,12 @@ async function chargerJournee() {
       for (const l of lignes) {
         const j = l.jour;
         const etat = !j.pointe ? 'AUCUN' : (j.etat === 'ABSENT' ? 'SORTI' : j.etat);
-        const statut = !j.pointe ? 'Pas encore pointé' : j.statut;
-        const alerte = j.remarques.length > 0;
+        const vuAujourdhui = l.vie && jourIso(l.vie.arrive) === jourIso();
+        const jourOuvre = jour === jourIso() && new Date().getDay() % 6 !== 0 && new Date().getHours() >= 9;
+        let statut = !j.pointe ? 'Pas encore pointé' : j.statut;
+        if (!j.pointe && l.vie && !vuAujourdhui && jourOuvre) statut += " · PC pas encore vu aujourd'hui";
+        if (l.synchro) statut = l.synchro.court;
+        const alerte = j.remarques.length > 0 || !!l.synchro;
         const ligne = el('button', { class: 'resume', type: 'button' },
           el('span', { class: 'point ' + etat }),
           el('span', { class: 'qui' }, el('span', { class: 'nom', text: l.nom }), el('span', { class: 'statut', text: statut + (alerte ? '  ⚠' : '') })),
@@ -630,9 +669,12 @@ async function chargerJournee() {
           detail('Pauses', `${j.pauses} (${j.nbPauses})`, j.periodesPause.join(', ')),
           detail('Inactivité', `${j.inactivite} (${j.nbInactivites})`, j.periodesInactivite.join(', ')),
           detail('Temps net', j.net), detail('Actif', j.actif),
-          detail('Reçu dans SharePoint', l.recu ? fmtHeure(l.recu) : '–', l.recu ? 'dernière donnée arrivée du PC' : 'rien reçu ce jour'));
-        if (alerte) det.append(el('div', { class: 'remarques' }, ...j.remarques.map((r) => el('div', { class: 'remarque', text: r }))));
-        const carte = el('div', { class: 'personne ' + etat + (ouverts.has(l.id) ? ' ouvert' : ''), 'data-id': l.id }, ligne, det);
+          detail('Reçu dans SharePoint', l.recu ? fmtHeure(l.recu) : '–', l.recu ? 'dernière donnée arrivée du PC' : 'rien reçu ce jour'),
+          jour === jourIso() ? detail('Signe du PC', l.vie ? (vuAujourdhui ? fmtHeure(l.vie.arrive) : l.vie.arrive.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + fmtHeure(l.vie.arrive)) : '–',
+            l.vie ? (l.vie.Poste || '') + ' · toutes les 30 min' : 'PC pas encore à jour') : null);
+        const textes = [...(l.synchro ? [l.synchro.long] : []), ...j.remarques];
+        if (alerte) det.append(el('div', { class: 'remarques' }, ...textes.map((r) => el('div', { class: 'remarque', text: r }))));
+        const carte = el('div', { class: 'personne ' + etat + (l.synchro ? ' synchro' : '') + (ouverts.has(l.id) ? ' ouvert' : ''), 'data-id': l.id }, ligne, det);
         ligne.addEventListener('click', () => carte.classList.toggle('ouvert'));
         liste.append(carte);
       }

@@ -178,3 +178,6 @@ dialog input:not([type=checkbox]) { width: 100%; }
 .details .s { font-size: 12px; color: var(--discret); }
 .details .remarques { grid-column: 1 / -1; }
 @media (max-width: 760px) { .barre-jour h1 { font-size: 18px; } }
+
+.avertissement p.fin { font-weight: 500; font-size: 13px; }
+.personne.synchro .resume .statut { color: #B45309; font-weight: 600; }
