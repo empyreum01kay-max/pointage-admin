@@ -416,7 +416,8 @@ function afficherCollaborateurs() {
       el('button', { class: 'btn gris', text: 'Modifier', onclick: () => ouvrirFiche(c) }),
       el('button', { class: 'btn orange', text: 'Réinitialiser PIN', onclick: () => reinitialiserPin(c) }),
       el('button', { class: 'btn bleu', text: 'Installation PC', onclick: () => creerPaquet(c) }),
-      el('button', { class: 'btn ' + (c.actif ? 'sombre' : 'vert'), text: c.actif ? 'Désactiver' : 'Réactiver', onclick: () => basculerActif(c) }));
+      el('button', { class: 'btn ' + (c.actif ? 'sombre' : 'vert'), text: c.actif ? 'Désactiver' : 'Réactiver', onclick: () => basculerActif(c) }),
+      c.actif ? null : el('button', { class: 'btn rouge', text: 'Supprimer', onclick: () => supprimer(c) }));
     tb.append(el('tr', { class: c.actif ? '' : 'inactif' },
       el('td', {}, el('div', { class: 'nom', text: c.nom }), el('div', { class: 'id', text: c.identifiant + (c.actif ? '' : ' · désactivé') })),
       el('td', { 'data-label': "Aujourd'hui" }, pastilleJour(c.jour)),
@@ -509,6 +510,16 @@ async function basculerActif(c) {
   if (c.actif && !await confirmer('Désactiver', `${c.nom} n'apparaîtra plus dans le rapport. L'historique est conservé.`, 'Désactiver')) return;
   try {
     await modifierEmployes((liste) => { const e = liste.find((x) => ident(x) === c.identifiant); if (e) e.Actif = c.actif ? 'non' : 'oui'; });
+    chargerCollaborateurs();
+  } catch (e) { toast(e.message, true); }
+}
+
+// Retire de la liste un collaborateur desactive. Son dossier et ses pointages restent dans SharePoint.
+async function supprimer(c) {
+  if (!await confirmer('Supprimer', `${c.nom} disparaît de la liste. Ses pointages passés et son dossier restent dans SharePoint.`, 'Supprimer')) return;
+  try {
+    await modifierEmployes((liste) => { const i = liste.findIndex((x) => ident(x) === c.identifiant); if (i >= 0) liste.splice(i, 1); });
+    toast(`${c.nom} est supprimé(e) de la liste.`);
     chargerCollaborateurs();
   } catch (e) { toast(e.message, true); }
 }

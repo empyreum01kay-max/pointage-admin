@@ -145,3 +145,4 @@ dialog input:not([type=checkbox]) { width: 100%; }
 .etapes { margin: 0 0 12px; padding-left: 20px; color: var(--texte); }
 .etapes li { margin: 4px 0; }
 .boutons.trois { flex-wrap: wrap; }
+.actions .btn.rouge { color: #B91C1C; }
