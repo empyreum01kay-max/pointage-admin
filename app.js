@@ -8,7 +8,6 @@ const SCOPES = ['User.Read', 'Sites.ReadWrite.All'];
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const COLLAB = 'Collaborateurs';
 const RE_ID = /^[a-z0-9][a-z0-9._-]{1,40}$/;
-const BORNE = 'Borne';  // Borne/<jour>/<id>.csv (pointages au badge), Borne/badges.csv, Borne/Pins/<id>.json
 const CORR = 'Corrections';  // Corrections/<jour>/<id>.csv : saisies de la direction, jamais dans le dossier du collaborateur
 const LIBELLES = { ENTREE: 'Entrée', PAUSE_DEBUT: 'Début de pause', PAUSE_FIN: 'Fin de pause', SORTIE: 'Sortie', AUTO_SORTIE: 'Auto-Sortie', INACTIF_DEBUT: "Début d'inactivité", INACTIF_FIN: "Fin d'inactivité", FIN_SESSION: 'Fin de session' };
 const ORDRE = { ENTREE: 1, PAUSE_FIN: 2, INACTIF_FIN: 3, INACTIF_DEBUT: 4, PAUSE_DEBUT: 5, FIN_SESSION: 6, SORTIE: 7, AUTO_SORTIE: 8 };
@@ -198,8 +197,7 @@ function lireEmployes(texte) {
 }
 function texteEmployes(liste) {
   const propre = (v) => String(v || '').replace(/[;\r\n]/g, ' ');
-  const cols = ['Identifiant', 'Nom', 'Email', 'Actif', 'Badge'];
-  return '\uFEFF' + [cols.join(';'), ...liste.map((e) => cols.map((k) => propre(e[k])).join(';'))].join('\r\n') + '\r\n';
+  return '\uFEFF' + ['Identifiant;Nom;Email;Actif', ...liste.map((e) => ['Identifiant', 'Nom', 'Email', 'Actif'].map((k) => propre(e[k])).join(';'))].join('\r\n') + '\r\n';
 }
 const estActif = (e) => !/^(non|no|nein|0|false)$/i.test((e.Actif || '').trim());
 const ident = (e) => (e.Identifiant || '').trim().toLowerCase();
@@ -213,14 +211,6 @@ async function chargerEmployes() {
 }
 
 // Modifie la liste et l'enregistre ; si quelqu'un d'autre l'a changee entre-temps, on recharge et on recommence une fois.
-// La borne ne voit que Borne/ : on y publie la correspondance badge -> collaborateur (actifs seulement)
-async function ecrireBadges() {
-  const lignes = employes.filter((e) => estActif(e) && (e.Badge || '').trim())
-    .map((e) => [ident(e), (e.Nom || '').replace(/[;\r\n]/g, ' '), e.Badge.trim()].join(';'));
-  await envoyer(`${BORNE}/badges.csv`, '\uFEFF' + ['Identifiant;Nom;Badge', ...lignes].join('\r\n') + '\r\n');
-}
-const normBadge = (b) => (String(b || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase().replace(/^0+/, '') || '');
-
 async function modifierEmployes(changement) {
   for (let essai = 0; essai < 2; essai++) {
     await chargerEmployes();
@@ -228,7 +218,6 @@ async function modifierEmployes(changement) {
     try {
       const it = await envoyer('Employes.csv', texteEmployes(employes), etagEmployes ? { 'If-Match': etagEmployes } : {});
       etagEmployes = it && it.eTag;
-      await ecrireBadges();
       return;
     } catch (e) { if (e.code !== 412 || essai) throw e; }
   }
@@ -346,27 +335,22 @@ async function lireJournees(ids, jour, avecPin) {
   const rels = [];
   const aujourdhui = jour === jourIso();
   for (const i of ids) { rels.push(`${COLLAB}/${i}/${jour}`); if (avecPin) rels.push(`${COLLAB}/${i}/Pins`); if (aujourdhui) rels.push(`${COLLAB}/${i}`); }
-  rels.push(`${CORR}/${jour}`, `${BORNE}/${jour}`);
-  if (avecPin) rels.push(`${BORNE}/Pins`);
-  if (aujourdhui) rels.push(BORNE);
+  rels.push(`${CORR}/${jour}`);
   const listes = await listerDossiers(rels);
   const res = {};
   await Promise.all(ids.map(async (i) => {
     const jourListe = listes[`${COLLAB}/${i}/${jour}`] || [];
     const lire = async (nom) => { const it = jourListe.find((x) => x.name === nom && x.file); return it ? telecharger(it) : ''; };
     const itCorr = (listes[`${CORR}/${jour}`] || []).find((x) => x.name === i + '.csv' && x.file);
-    const borneListe = listes[`${BORNE}/${jour}`] || [];
-    const itBorne = borneListe.find((x) => x.name === i + '.csv' && x.file);
-    const [c, s, k, b] = await Promise.all([lire(i + '.csv'), lire(i + '.serveur.csv'), itCorr ? telecharger(itCorr) : '', itBorne ? telecharger(itBorne) : '']);
-    const evBruts = fusionner(lireEvenements(c, 'client'), lireEvenements(s, 'serveur'), lireEvenements(k, 'correction'), lireEvenements(b, 'borne'));
+    const [c, s, k] = await Promise.all([lire(i + '.csv'), lire(i + '.serveur.csv'), itCorr ? telecharger(itCorr) : '']);
+    const evBruts = fusionner(lireEvenements(c, 'client'), lireEvenements(s, 'serveur'), lireEvenements(k, 'correction'));
     const ev = appliquerCorrections(evBruts);
     let pin;
     if (avecPin) {
-      const it = (listes[`${BORNE}/Pins`] || []).find((x) => x.name === i + '.json' && x.file)
-        || (listes[`${COLLAB}/${i}/Pins`] || []).find((x) => x.name === i + '.json' && x.file);
+      const it = (listes[`${COLLAB}/${i}/Pins`] || []).find((x) => x.name === i + '.json' && x.file);
       if (it) { try { pin = JSON.parse(await telecharger(it)); } catch { pin = null; } }
     }
-    const recu = [...jourListe, ...(itBorne ? [itBorne] : [])].filter((x) => x.file && x.lastModifiedDateTime).map((x) => new Date(x.lastModifiedDateTime)).sort((a, b) => b - a)[0];
+    const recu = jourListe.filter((x) => x.file && x.lastModifiedDateTime).map((x) => new Date(x.lastModifiedDateTime)).sort((a, b) => b - a)[0];
     // Signe de vie du PC (vie.json, reecrit toutes les 30 min par le client via OneDrive)
     let vie = null;
     const itVie = aujourdhui ? (listes[`${COLLAB}/${i}`] || []).find((x) => x.name === 'vie.json' && x.file) : null;
@@ -379,9 +363,6 @@ async function lireJournees(ids, jour, avecPin) {
     res[i] = { jour: j, evBruts, pin: avecPin ? statutPin(pin) : null, recu: recu || null, vie,
       nbClient: lireEvenements(c, 'client').length };
   }));
-  // Signe de vie de la borne (Borne/vie.json, toutes les 30 min)
-  const itVieB = aujourdhui ? (listes[BORNE] || []).find((x) => x.name === 'vie.json' && x.file) : null;
-  res.__borne = itVieB ? new Date(itVieB.lastModifiedDateTime) : null;
   return res;
 }
 
@@ -447,7 +428,7 @@ async function chargerCollaborateurs() {
       const jour = jourIso();
       const ids = employes.map(ident);
       const donnees = ids.length ? await lireJournees(ids, jour, true) : {};
-      collaborateurs = employes.map((e) => ({ identifiant: ident(e), nom: e.Nom || '', email: e.Email || '', badge: e.Badge || '', actif: estActif(e),
+      collaborateurs = employes.map((e) => ({ identifiant: ident(e), nom: e.Nom || '', email: e.Email || '', actif: estActif(e),
         pin: donnees[ident(e)].pin, jour: donnees[ident(e)].jour }));
       afficherCollaborateurs();
       const zone = $('avertissements');
@@ -465,10 +446,11 @@ function afficherCollaborateurs() {
     const actions = el('div', { class: 'actions' },
       el('button', { class: 'btn gris', text: 'Modifier', onclick: () => ouvrirFiche(c) }),
       el('button', { class: 'btn orange', text: 'Réinitialiser PIN', onclick: () => reinitialiserPin(c) }),
+      el('button', { class: 'btn bleu', text: 'Installation PC', onclick: () => creerPaquet(c) }),
       el('button', { class: 'btn ' + (c.actif ? 'sombre' : 'vert'), text: c.actif ? 'Désactiver' : 'Réactiver', onclick: () => basculerActif(c) }),
       c.actif ? null : el('button', { class: 'btn rouge', text: 'Supprimer', onclick: () => supprimer(c) }));
     tb.append(el('tr', { class: c.actif ? '' : 'inactif' },
-      el('td', {}, el('div', { class: 'nom', text: c.nom }), el('div', { class: 'id', text: c.identifiant + (c.badge ? ' · badge ' + c.badge : ' · sans badge') + (c.actif ? '' : ' · désactivé') })),
+      el('td', {}, el('div', { class: 'nom', text: c.nom }), el('div', { class: 'id', text: c.identifiant + (c.actif ? '' : ' · désactivé') })),
       el('td', { 'data-label': "Aujourd'hui" }, pastilleJour(c.jour)),
       el('td', { 'data-label': 'Code PIN' }, el('span', { class: 'pastille ' + c.pin.code, text: c.pin.texte })),
       el('td', { class: 'cellule-actions' }, actions)));
@@ -492,7 +474,6 @@ function ouvrirFiche(c) {
   $('f-id').value = c ? c.identifiant : '';
   $('f-id').readOnly = !!c;
   $('f-email').value = c ? c.email : '';
-  $('f-badge').value = c ? c.badge : '';
   $('f-actif').checked = c ? c.actif : true;
   $('fiche-erreur').textContent = '';
   $('dlg-fiche').showModal();
@@ -504,26 +485,28 @@ $('form-fiche').addEventListener('submit', async (ev) => {
   if (ev.submitter && ev.submitter.value !== 'ok') return;
   ev.preventDefault();
   const nom = $('f-nom').value.trim(), i = $('f-id').value.trim().toLowerCase(), email = $('f-email').value.trim(), actif = $('f-actif').checked;
-  const badge = $('f-badge').value.replace(/\s/g, '');
   const bouton = ev.submitter; if (bouton) bouton.disabled = true;
   try {
     if (!nom) throw new Error('Indiquez le nom.');
     if (!RE_ID.test(i)) throw new Error('Identifiant : lettres minuscules, chiffres, point, tiret.');
     await modifierEmployes((liste) => {
       const ex = liste.find((e) => ident(e) === i);
-      const double = badge && liste.find((e) => ident(e) !== i && normBadge(e.Badge) === normBadge(badge));
-      if (double) throw new Error(`Ce badge est déjà attribué à ${double.Nom || ident(double)}.`);
       if (ficheNouveau) {
         if (ex) throw new Error('Cet identifiant existe déjà.');
-        liste.push({ Identifiant: i, Nom: nom, Email: email, Actif: actif ? 'oui' : 'non', Badge: badge });
+        liste.push({ Identifiant: i, Nom: nom, Email: email, Actif: actif ? 'oui' : 'non' });
       } else {
         if (!ex) throw new Error('Collaborateur introuvable (supprimé entre-temps ?).');
-        Object.assign(ex, { Nom: nom, Email: email, Actif: actif ? 'oui' : 'non', Badge: badge });
+        Object.assign(ex, { Nom: nom, Email: email, Actif: actif ? 'oui' : 'non' });
       }
     });
     $('dlg-fiche').close();
     toast(ficheNouveau ? `${nom} est ajouté(e).` : 'Modifications enregistrées.');
+    const nouveau = ficheNouveau;
     await chargerCollaborateurs();
+    if (nouveau) {
+      const c = collaborateurs.find((x) => x.identifiant === i);
+      if (c && c.email && await confirmer('Installation PC', `Créer maintenant son dossier SharePoint avec l'installation ? Vous recevez ensuite un lien à lui envoyer (e-mail, WhatsApp…) pour son PC.`, 'Créer le lien')) creerPaquet(c);
+    }
   } catch (e) { $('fiche-erreur').textContent = e.message; }
   finally { if (bouton) bouton.disabled = false; }
 });
@@ -539,10 +522,10 @@ function confirmer(titre, texte, bouton = 'Confirmer') {
 }
 
 async function reinitialiserPin(c) {
-  if (!await confirmer('Réinitialiser le code PIN', `${c.nom} choisira un nouveau code PIN au prochain passage à la borne.`, 'Réinitialiser')) return;
+  if (!await confirmer('Réinitialiser le code PIN', `${c.nom} choisira un nouveau code PIN à sa prochaine Entrée.`, 'Réinitialiser')) return;
   try {
     const info = { Identifiant: c.identifiant, Reinitialise: true, DefiniLe: horodatage(new Date()) };
-    await envoyer(`${BORNE}/Pins/${c.identifiant}.json`, JSON.stringify(info, null, 2));
+    await envoyer(`${COLLAB}/${c.identifiant}/Pins/${c.identifiant}.json`, JSON.stringify(info, null, 2));
     toast('Code PIN réinitialisé.');
     chargerCollaborateurs();
   } catch (e) { toast(e.message, true); }
@@ -622,41 +605,6 @@ async function creerPaquet(c) {
     } catch (e) { toast('SharePoint : ' + e.message, true); }
   });
 }
-// Borne de pointage : dossier Borne/ (partage avec le compte Microsoft 365 du PC de la borne) + installation
-async function installerBorne() {
-  const email = (prompt("E-mail Microsoft 365 du compte ouvert sur le PC de la borne (le dossier « Borne » est partagé avec lui) :", localStorage.getItem('pointage-borne-email') || '') || '').trim();
-  if (!email) return;
-  if (!email.includes('@')) { toast('E-mail invalide.', true); return; }
-  localStorage.setItem('pointage-borne-email', email);
-  await occupe('vue-collaborateurs', async () => {
-    try {
-      const sous = await listerDossiers(['Modele/Borne', 'Modele/Commun']);
-      if (!sous['Modele/Borne'] || !sous['Modele/Commun']) throw new Error("Les fichiers de la borne ne sont pas encore dans SharePoint. Mettez le serveur à jour (Update-Serveur.cmd), puis réessayez.");
-      await creerDossiers(`${BORNE}/Pins`);
-      await envoyer(`${BORNE}/pointage-racine-borne.txt`, 'Dossier de la borne de pointage. Ne pas supprimer ni deplacer.\r\n');
-      await chargerEmployes(); await ecrireBadges();
-      for (const [dossier, liste] of [['Borne', sous['Modele/Borne']], ['Commun', sous['Modele/Commun']]]) {
-        for (const it of liste.filter((x) => x.file)) await envoyer(`${BORNE}/Installation/${dossier}/${it.name}`, await telecharger(it, true));
-      }
-      await envoyer(`${BORNE}/Installation/Installer.cmd`, '@echo off\r\nrem Installation de la borne de pointage (double-clic)\r\n'
-        + 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Borne\\Installer-Borne.ps1"\r\npause\r\n');
-      const dossier = (await graph(item(BORNE))).data;
-      const corps = { recipients: [{ email }], roles: ['write'], requireSignIn: true, sendInvitation: false };
-      if (email.toLowerCase() !== (compte && compte.username || '').toLowerCase()) await graph(`/drives/${racine.driveId}/items/${dossier.id}/invite`, { methode: 'POST', corps });
-      $('paquet-texte').textContent = `Le dossier de la borne est prêt et partagé avec ${email} :`;
-      $('paquet-chemin').textContent = dossier.webUrl;
-      $('paquet-etapes').replaceChildren(
-        el('li', { text: 'Sur le PC de la borne, ouvrir ce lien avec ce compte Microsoft 365.' }),
-        el('li', { text: 'Cliquer « Ajouter un raccourci à Mes fichiers » (Verknüpfung zu „Meine Dateien“ hinzufügen).' }),
-        el('li', { text: "Dans l'Explorateur : OneDrive > Borne > Installation > Installer.cmd (double-clic)." }),
-        el('li', { text: 'Brancher le lecteur de badges USB et présenter un badge : son numéro s’affiche, à saisir dans la fiche du collaborateur.' }));
-      $('btn-partager').hidden = !navigator.share;
-      $('toast').hidden = true;
-      $('dlg-paquet').showModal();
-    } catch (e) { toast('SharePoint : ' + e.message, true); }
-  });
-}
-$('btn-borne').addEventListener('click', installerBorne);
 $('btn-copier').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('paquet-chemin').textContent); toast('Lien copié.'); }
   catch { toast('Copie impossible, sélectionnez le texte.', true); }
@@ -755,13 +703,8 @@ async function chargerJournee() {
       for (const l of lignes) l.synchro = alerteSynchro(l);
       const zoneAl = $('alertes-jour');
       const al = lignes.filter((l) => l.synchro);
-      const textesAl = al.map((l) => l.synchro.long);
-      const vuBorne = donnees.__borne;
-      if (jour === jourIso() && vuBorne && lignes.some((l) => l.jour.etat === 'PRESENT' || l.jour.etat === 'PAUSE') && Date.now() - vuBorne > SILENCE_MAX) {
-        textesAl.unshift(`La borne ne s'est plus manifestée depuis ${fmtHeure(vuBorne)} : PC de la borne éteint ou OneDrive bloqué. Les pointages restent sur la borne et arriveront plus tard.`);
-      }
-      zoneAl.replaceChildren(...(textesAl.length ? [el('p', { text: 'Synchro OneDrive en retard' })] : []), ...textesAl.map((t) => el('p', { class: 'fin', text: t })));
-      zoneAl.hidden = !textesAl.length;
+      zoneAl.replaceChildren(...(al.length ? [el('p', { text: 'Synchro OneDrive en retard' })] : []), ...al.map((l) => el('p', { class: 'fin', text: l.synchro.long })));
+      zoneAl.hidden = !al.length;
       const rang = (l) => l.jour.pointe ? ORDRE_ETAT[l.jour.etat] : 3;
       lignes.sort((a, b) => (rang(a) - rang(b)) || a.nom.localeCompare(b.nom, 'fr'));
       const pointes = lignes.filter((l) => l.jour.pointe);

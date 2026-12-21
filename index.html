@@ -48,7 +48,6 @@
       </div>
       <div class="barre-actions">
         <input type="search" id="recherche" placeholder="Rechercher…">
-        <button class="btn gris" id="btn-borne">Borne</button>
         <button class="btn vert" id="btn-ajouter">+ Ajouter</button>
       </div>
     </div>
@@ -86,8 +85,7 @@
     <h2 id="fiche-titre">Nouveau collaborateur</h2>
     <label>Nom et prénom<input id="f-nom" required maxlength="80"></label>
     <label>Identifiant<input id="f-id" required maxlength="40" pattern="[a-z0-9][a-z0-9._\-]{1,40}" autocapitalize="off" autocorrect="off"><small class="discret">Utilisé sur le PC du collaborateur, ex. jean.dupont</small></label>
-    <label>E-mail (facultatif)<input id="f-email" type="email" maxlength="120" autocapitalize="off"></label>
-    <label>Numéro du badge<input id="f-badge" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="ex. 0012345678"><small class="discret">Présentez le badge à la borne : le numéro s'affiche (« Badge inconnu »).</small></label>
+    <label>E-mail Microsoft 365<input id="f-email" type="email" maxlength="120" autocapitalize="off"><small class="discret">Son dossier SharePoint personnel est partagé avec cette adresse.</small></label>
     <label class="case"><input type="checkbox" id="f-actif" checked> Actif (pointe et apparaît dans le rapport)</label>
     <p class="erreur" id="fiche-erreur"></p>
     <div class="boutons">
