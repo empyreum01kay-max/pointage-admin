@@ -8,6 +8,8 @@ const SCOPES = ['User.Read', 'Sites.ReadWrite.All'];
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const COLLAB = 'Collaborateurs';
 const RE_ID = /^[a-z0-9][a-z0-9._-]{1,40}$/;
+const CORR = 'Corrections';  // Corrections/<jour>/<id>.csv : saisies de la direction, jamais dans le dossier du collaborateur
+const LIBELLES = { ENTREE: 'Entrée', PAUSE_DEBUT: 'Début de pause', PAUSE_FIN: 'Fin de pause', SORTIE: 'Sortie', AUTO_SORTIE: 'Auto-Sortie', INACTIF_DEBUT: "Début d'inactivité", INACTIF_FIN: "Fin d'inactivité", FIN_SESSION: 'Fin de session' };
 const ORDRE = { ENTREE: 1, PAUSE_FIN: 2, INACTIF_FIN: 3, INACTIF_DEBUT: 4, PAUSE_DEBUT: 5, FIN_SESSION: 6, SORTIE: 7, AUTO_SORTIE: 8 };
 
 const $ = (id) => document.getElementById(id);
@@ -239,6 +241,20 @@ function fusionner(...listes) {
   return tous;
 }
 
+// ANNULE (note "horodatage|TYPE|motif") retire l'evenement vise ; meme logique que le serveur
+function appliquerCorrections(ev) {
+  const cles = new Set();
+  for (const e of ev) if (e.type === 'ANNULE') { const p = e.note.split('|'); const t = new Date((p[0] || '').trim()); if (!isNaN(t)) cles.add(t.getTime() + '|' + (p[1] || '').trim().toUpperCase()); }
+  return ev.filter((e) => e.type !== 'ANNULE' && !cles.has(e.heure.getTime() + '|' + e.type));
+}
+function textesCorrections(evBruts) {
+  return evBruts.filter((e) => e.source === 'correction').map((e) => {
+    if (e.type !== 'ANNULE') return `Correction : ${LIBELLES[e.type] || e.type} à ${fmtHeure(e.heure)} (${e.note})`;
+    const p = e.note.split('|');
+    return `Correction : ${LIBELLES[(p[1] || '').trim()] || p[1]} de ${fmtHeure(new Date(p[0]))} annulée (${p.slice(2).join('|').trim()})`;
+  });
+}
+
 function resumeJour(evenements, fin) {
   let etat = 'ABSENT', etatDepuis = null, dPres = null, dPause = null, dInact = null;
   let entree = null, sortie = null, sortieAuto = false, presence = 0, pause = 0, inact = 0;
@@ -319,13 +335,16 @@ async function lireJournees(ids, jour, avecPin) {
   const rels = [];
   const aujourdhui = jour === jourIso();
   for (const i of ids) { rels.push(`${COLLAB}/${i}/${jour}`); if (avecPin) rels.push(`${COLLAB}/${i}/Pins`); if (aujourdhui) rels.push(`${COLLAB}/${i}`); }
+  rels.push(`${CORR}/${jour}`);
   const listes = await listerDossiers(rels);
   const res = {};
   await Promise.all(ids.map(async (i) => {
     const jourListe = listes[`${COLLAB}/${i}/${jour}`] || [];
     const lire = async (nom) => { const it = jourListe.find((x) => x.name === nom && x.file); return it ? telecharger(it) : ''; };
-    const [c, s] = await Promise.all([lire(i + '.csv'), lire(i + '.serveur.csv')]);
-    const ev = fusionner(lireEvenements(c, 'client'), lireEvenements(s, 'serveur'));
+    const itCorr = (listes[`${CORR}/${jour}`] || []).find((x) => x.name === i + '.csv' && x.file);
+    const [c, s, k] = await Promise.all([lire(i + '.csv'), lire(i + '.serveur.csv'), itCorr ? telecharger(itCorr) : '']);
+    const evBruts = fusionner(lireEvenements(c, 'client'), lireEvenements(s, 'serveur'), lireEvenements(k, 'correction'));
+    const ev = appliquerCorrections(evBruts);
     let pin;
     if (avecPin) {
       const it = (listes[`${COLLAB}/${i}/Pins`] || []).find((x) => x.name === i + '.json' && x.file);
@@ -339,7 +358,9 @@ async function lireJournees(ids, jour, avecPin) {
       vie = { arrive: new Date(itVie.lastModifiedDateTime) };
       try { Object.assign(vie, JSON.parse(await telecharger(itVie))); } catch { /* contenu facultatif */ }
     }
-    res[i] = { jour: resume(ev, jour), pin: avecPin ? statutPin(pin) : null, recu: recu || null, vie,
+    const j = resume(ev, jour);
+    j.remarques.push(...textesCorrections(evBruts));
+    res[i] = { jour: j, evBruts, pin: avecPin ? statutPin(pin) : null, recu: recu || null, vie,
       nbClient: lireEvenements(c, 'client').length };
   }));
   return res;
@@ -604,6 +625,52 @@ function detail(titre, valeur, sous) {
   return el('div', { class: 'd' }, el('span', { class: 't', text: titre }), el('span', { class: 'v', text: valeur }), sous ? el('span', { class: 's', text: sous }) : null);
 }
 
+// ===================================================================== corrections (direction)
+let corrCourant = null;
+$('corr-ajouter').addEventListener('click', () => corrCourant && enregistrerCorrection(corrCourant.l, corrCourant.jour, $('corr-type').value));
+function ouvrirCorrection(l, jour) {
+  corrCourant = { l, jour };
+  const d = $('dlg-corriger');
+  $('corr-titre').textContent = `Corriger : ${l.nom}`;
+  $('corr-date').textContent = new Date(jour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('corr-erreur').textContent = '';
+  $('corr-motif').value = '';
+  $('corr-heure').value = '';
+  const ev = appliquerCorrections(l.evBruts || []).filter((e) => LIBELLES[e.type]);
+  const liste = $('corr-liste');
+  liste.replaceChildren(...(ev.length ? ev.map((e) => el('li', {},
+    el('span', { class: 'h', text: fmtHeure(e.heure) }),
+    el('span', { class: 't', text: (LIBELLES[e.type] || e.type) + (e.source === 'correction' ? ' (correction)' : e.source === 'serveur' ? ' (serveur)' : '') }),
+    el('button', { class: 'btn gris petit', type: 'button', text: 'Annuler', onclick: () => enregistrerCorrection(l, jour, 'ANNULE', e) }))) :
+    [el('li', { class: 'discret', text: 'Aucun pointage ce jour.' })]));
+  d.showModal();
+}
+
+async function enregistrerCorrection(l, jour, type, cible) {
+  const motif = $('corr-motif').value.replace(/[;|\r\n]/g, ' ').trim();
+  if (!motif) { $('corr-erreur').textContent = 'Indiquez un motif (il apparaît dans le rapport).'; $('corr-motif').focus(); return; }
+  const qui = (compte && compte.username ? compte.username.split('@')[0] : 'direction');
+  let ligne;
+  if (type === 'ANNULE') {
+    ligne = `${horodatage(new Date())};ANNULE;Correction;${horodatage(cible.heure)}|${cible.type}|${motif} · ${qui}`;
+  } else {
+    const h = $('corr-heure').value;
+    if (!/^\d{2}:\d{2}$/.test(h)) { $('corr-erreur').textContent = "Indiquez l'heure."; return; }
+    ligne = `${horodatage(new Date(jour + 'T' + h + ':00'))};${type};Correction;${motif} · ${qui}`;
+  }
+  const rel = `${CORR}/${jour}/${l.id}.csv`;
+  try {
+    const f = await lireFichier(rel);
+    const texte = (f ? f.texte.replace(/\s*$/, '\r\n') : '') + ligne + '\r\n';
+    await envoyer(rel, texte, f && f.etag ? { 'If-Match': f.etag } : {});
+    $('dlg-corriger').close();
+    toast('Correction enregistrée.');
+    chargerJournee();
+  } catch (e) {
+    $('corr-erreur').textContent = e.code === 412 ? 'Modifié entre-temps, réessayez.' : e.message;
+  }
+}
+
 const SILENCE_MAX = 2 * 3600 * 1000;
 // Probleme de synchronisation OneDrive ? Seulement pour quelqu'un de pointe (present / en pause) : jamais le
 // week-end, le soir ou pour un PC eteint apres la Sortie. Renvoie {court, long} ou null.
@@ -674,6 +741,7 @@ async function chargerJournee() {
             l.vie ? (l.vie.Poste || '') + ' · toutes les 30 min' : 'PC pas encore à jour') : null);
         const textes = [...(l.synchro ? [l.synchro.long] : []), ...j.remarques];
         if (alerte) det.append(el('div', { class: 'remarques' }, ...textes.map((r) => el('div', { class: 'remarque', text: r }))));
+        det.append(el('div', { class: 'corriger' }, el('button', { class: 'btn gris petit', type: 'button', text: 'Corriger', onclick: () => ouvrirCorrection(l, jour) })));
         const carte = el('div', { class: 'personne ' + etat + (l.synchro ? ' synchro' : '') + (ouverts.has(l.id) ? ' ouvert' : ''), 'data-id': l.id }, ligne, det);
         ligne.addEventListener('click', () => carte.classList.toggle('ouvert'));
         liste.append(carte);

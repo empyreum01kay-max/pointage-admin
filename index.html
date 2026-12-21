@@ -95,6 +95,29 @@
   </form>
 </dialog>
 
+<dialog id="dlg-corriger">
+  <form method="dialog" id="form-corriger">
+    <h2 id="corr-titre">Corriger</h2>
+    <p class="discret" id="corr-date"></p>
+    <ul class="corr-liste" id="corr-liste"></ul>
+    <label>Motif (apparaît dans le rapport)<input id="corr-motif" maxlength="120" placeholder="ex. PIN oublié, arrivé à 8h00"></label>
+    <div class="corr-ajout">
+      <select id="corr-type" aria-label="Type">
+        <option value="ENTREE">Entrée</option>
+        <option value="PAUSE_DEBUT">Début de pause</option>
+        <option value="PAUSE_FIN">Fin de pause</option>
+        <option value="SORTIE">Sortie</option>
+      </select>
+      <input type="time" id="corr-heure" aria-label="Heure">
+      <button class="btn bleu" type="button" id="corr-ajouter">Ajouter</button>
+    </div>
+    <p class="erreur" id="corr-erreur"></p>
+    <div class="boutons">
+      <button class="btn sombre" value="ok">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-confirmer">
   <form method="dialog">
     <h2 id="conf-titre"></h2>

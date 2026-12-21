@@ -181,3 +181,12 @@ dialog input:not([type=checkbox]) { width: 100%; }
 
 .avertissement p.fin { font-weight: 500; font-size: 13px; }
 .personne.synchro .resume .statut { color: #B45309; font-weight: 600; }
+
+.details .corriger { grid-column: 1 / -1; }
+.corr-liste { list-style: none; padding: 0; margin: 8px 0 14px; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
+.corr-liste li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--ligne); }
+.corr-liste .h { font-weight: 700; font-variant-numeric: tabular-nums; width: 46px; }
+.corr-liste .t { flex: 1; }
+.corr-ajout { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.corr-ajout select, .corr-ajout input { flex: 1; min-width: 0; padding: 9px; border: 1px solid var(--ligne); border-radius: 10px; font: inherit; }
+dialog .corr-ajout input:not([type=checkbox]) { width: auto; }
