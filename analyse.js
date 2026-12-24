@@ -218,7 +218,7 @@ function dessinerMois() {
 }
 function remplirValeurs(ligne, valeurs) { $(ligne).querySelectorAll('td').forEach((td, i) => { td.textContent = valeurs[i]; }); }
 
-// Une ligne par jour, l'heure de gauche a droite : ce qui se repete s'aligne en colonne. ;
+// Une ligne par jour, l'heure de gauche a droite : ce qui se repete s'aligne en colonne,
 // a droite, l'inactivite totale du jour
 function dessinerRythme(jours, tendances) {
   const zone = $('ana-rythme');
