@@ -1,6 +1,6 @@
 'use strict';
 // Pointage Empyreum – onglet « Analyse » (direction uniquement).
-// Un mois a la fois : moyennes, jour choisi et une ligne par jour, avec les inactivites qui se repetent.
+// Un mois a la fois : moyennes et une ligne par jour, avec les inactivites qui se repetent.
 // Charge avant app.js : ici seulement des fonctions, les ecouteurs sont poses par initAnalyse().
 
 const MIN = 60000;
@@ -165,7 +165,7 @@ async function chargerAnalyse() {
       const moisVu = analyse && analyse.id === id && mois.includes(analyse.moisVu) ? analyse.moisVu : mois[mois.length - 1];
       const joursMois = await lirePeriode(id, moisVu + '-01', moisVu + '-31');
       if (demande !== anaDemande) return;
-      analyse = { id, nom: sel.selectedOptions[0].textContent, jours, mois, moisVu, joursMois, choisi: null };
+      analyse = { id, nom: sel.selectedOptions[0].textContent, jours, mois, moisVu, joursMois };
       const premier = anaCache[id].dossiers.reduce((m, d) => d.jour < m ? d.jour : m, auj), date = (j) => jourCourt(j, { day: 'numeric', month: 'long', year: 'numeric' });
       $('ana-info').textContent = premier > de ? `Toutes les données disponibles, depuis le ${date(premier)}.` : `Depuis le ${date(de)}.`;
       $('ana-contenu').hidden = false; $('ana-vide').hidden = true;
@@ -182,7 +182,7 @@ async function changerMois(sens) {
     try {
       const joursMois = await lirePeriode(a.id, m + '-01', m + '-31');
       if (demande !== anaDemande) return;
-      a.moisVu = m; a.joursMois = joursMois; a.choisi = null;
+      a.moisVu = m; a.joursMois = joursMois;
       dessinerMois();
     } catch (e) { toast(e.message, true); }
   });
@@ -206,7 +206,7 @@ function dessinerAnalyse() {
 const nomMois = (k) => { const t = jourCourt(k + '-01', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 const enMinutesTexte = (ms) => dureeCourte(Math.floor(ms / MIN));
 
-// Vue d'un mois : titre avec fleches, moyennes du mois, jour choisi dans les memes colonnes, puis une ligne par jour
+// Vue d'un mois : titre avec fleches, moyennes du mois, puis une ligne par jour
 function dessinerMois() {
   const { nom, mois, moisVu, joursMois } = analyse, i = mois.indexOf(moisVu), m = moyennes(joursMois);
   $('mois-titre').textContent = nomMois(moisVu);
@@ -218,43 +218,29 @@ function dessinerMois() {
 }
 function remplirValeurs(ligne, valeurs) { $(ligne).querySelectorAll('td').forEach((td, i) => { td.textContent = valeurs[i]; }); }
 
-// Heures d'un jour, affichees sous sa barre
-function detailJour(j) {
-  const longues = j.longues.map(([a, b]) => hm(a) + '–' + hm(b));
-  const valeur = (t, v) => el('span', { class: 'val' }, el('span', { text: t }), ' ', el('b', { text: v }));
-  return el('div', { class: 'jour-detail' },
-    el('div', {}, valeur('Entrée', hm(j.entree)), valeur('Sortie', j.enCours ? 'en cours' : fmtHeure(j.sortie) + (j.sortieAuto ? ' (auto)' : '')), valeur('Pauses', fmtDuree(j.pauseMs)),
-      valeur('Temps net', fmtDuree(j.netMs)), valeur('Inactif', j.mesure ? enMinutesTexte(j.inactifMs) : 'non mesuré'), valeur('Temps actif', j.mesure ? fmtDuree(j.actifMs) : '–')),
-    j.mesure ? el('div', { text: longues.length ? 'Inactif 10 min ou plus : ' + longues.join(', ') : 'Aucune inactivité de 10 min ou plus.' }) : null);
-}
-
-// Une ligne par jour, l'heure de gauche a droite : ce qui se repete s'aligne en colonne.
-// Toucher un jour ouvre ses heures juste sous sa barre, toucher encore les referme.
+// Une ligne par jour, l'heure de gauche a droite : ce qui se repete s'aligne en colonne. ;
+// a droite, l'inactivite totale du jour
 function dessinerRythme(jours, tendances) {
   const zone = $('ana-rythme');
   const bornes = jours.flatMap((j) => j.presence.flat());
   const m0 = Math.floor(Math.min(...bornes) / 60) * 60, m1 = Math.max(m0 + 60, Math.ceil(Math.max(...bornes) / 60) * 60);
   const L = Math.max(zone.clientWidth, 200), g = 62, h = 16, haut = 22;
-  const ouvert = jours.findIndex((j) => j.jour === analyse.choisi), detail = ouvert < 0 ? null : detailJour(jours[ouvert]);
-  zone.replaceChildren(...(detail ? [detail] : []));  // d'abord le detail : sa hauteur ecarte les barres suivantes
-  const ecart = detail ? detail.offsetHeight + 8 : 0, H = haut + jours.length * h + ecart + 4;
-  const x = (m) => g + (L - g - 4) * (m - m0) / (m1 - m0);
+  const D = 52, H = haut + jours.length * h + 4;  // D : colonne « Inactif »
+  const x = (m) => g + (L - D - g - 4) * (m - m0) / (m1 - m0);
   const s = svg('svg', { width: L, height: H, viewBox: `0 0 ${L} ${H}`, role: 'group', 'aria-label': 'Déroulement de chaque journée' });
   for (const t of tendances) s.append(svg('rect', { x: x(t.de), y: haut - 3, width: x(t.a) - x(t.de), height: H - haut + 3, class: 'bande' }));
-  const pasH = [1, 2, 3, 4].find((k) => (L - g) / ((m1 - m0) / 60) * k >= 36) || 6;
-  for (let m = m0; m <= m1; m += 60 * pasH) s.append(svg('line', { x1: x(m), x2: x(m), y1: haut - 3, y2: H, class: 'grille' }), svg('text', { x: Math.min(x(m), L - 14), y: 12, 'text-anchor': 'middle', text: m / 60 + 'h' }));
+  const pasH = [1, 2, 3, 4].find((k) => (L - D - g) / ((m1 - m0) / 60) * k >= 36) || 6;
+  for (let m = m0; m <= m1; m += 60 * pasH) s.append(svg('line', { x1: x(m), x2: x(m), y1: haut - 3, y2: H, class: 'grille' }), svg('text', { x: Math.min(x(m), L - D - 10), y: 12, 'text-anchor': 'middle', text: m / 60 + 'h' }));
+  s.append(svg('text', { x: L, y: 12, 'text-anchor': 'end', text: 'Inactif' }));
   jours.forEach((j, i) => {
-    const y = haut + i * h + (ouvert >= 0 && i > ouvert ? ecart : 0), G = svg('g', { class: 'marque' + (i === ouvert ? ' choisi' : '') });
+    const y = haut + i * h , longues = j.longues.map(([a, b]) => hm(a) + '–' + hm(b)).join(', ');
+    const texte = `${jourCourt(j.jour)} : Entrée ${hm(j.entree)}, ${j.enCours ? 'en cours' : 'Sortie ' + fmtHeure(j.sortie)}, ` + (j.mesure ? `inactif ${enMinutesTexte(j.inactifMs)}` + (longues ? ` (10 min ou plus : ${longues})` : '') : 'inactivité non mesurée');
+    const G = svg('g', { role: 'img', 'aria-label': texte }, svg('title', { text: texte }));
     G.append(svg('rect', { x: 0, y, width: L, height: h, class: 'cible' }), svg('text', { x: 0, y: y + 12, text: jourCourt(j.jour) }));
     const blocs = (l, couleur, opacite) => { for (const [a, b] of l) G.append(svg('rect', { x: x(a), y: y + 3, width: Math.max(1.5, x(b) - x(a)), height: h - 6, rx: 1.5, fill: couleur, 'fill-opacity': opacite })); };
     blocs(j.presence, COULEURS.actif, 0.35); blocs(j.pauses, '#fff', 1); blocs(j.pauses, COULEURS.pause, 1); blocs(j.inactif, COULEURS.inactif, 1);
-    G.dataset.jour = j.jour;
-    G.setAttribute('tabindex', '0'); G.setAttribute('role', 'button'); G.setAttribute('aria-label', jourCourt(j.jour)); G.setAttribute('aria-expanded', i === ouvert);
-    const basculer = () => { analyse.choisi = i === ouvert ? null : j.jour; dessinerMois(); const g = zone.querySelector(`[data-jour="${j.jour}"]`); if (g) g.focus({ preventScroll: true }); };
-    G.addEventListener('click', basculer);
-    G.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); basculer(); } });
+    G.append(svg('text', { x: L, y: y + 12, 'text-anchor': 'end', class: 'inactif-jour', text: j.mesure ? fmtDuree(j.inactifMs) : '–' }));
     s.append(G);
   });
-  zone.prepend(s);
-  if (detail) detail.style.top = haut + (ouvert + 1) * h + 4 + 'px';
+  zone.replaceChildren(s);
 }

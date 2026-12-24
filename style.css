@@ -216,17 +216,12 @@ dialog .corr-ajout input:not([type=checkbox]) { width: auto; }
 .cle { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
 .cle.present { background: #B3D9F0; } .cle.inactif { background: #6D28D9; } .cle.pause { background: #D97706; } .cle.bande-cle { background: #E2D4F9; }
 .graphe { overflow: hidden; margin-bottom: 10px; }
-.graphe { position: relative; }
 .graphe svg { display: block; }
-.jour-detail { position: absolute; left: 0; right: 0; background: var(--fond); border-radius: 0 0 8px 8px; padding: 10px 12px; font-size: 14px; line-height: 1.6; font-variant-numeric: tabular-nums; }
-.jour-detail .val { display: inline-block; margin-right: 20px; white-space: nowrap; }
-.jour-detail .val span { color: var(--discret); }
 .graphe text { font-size: 11px; fill: var(--discret); font-variant-numeric: tabular-nums; }
+.graphe .inactif-jour { font-size: 13px; font-weight: 600; fill: var(--texte); }
 .graphe .grille { stroke: var(--ligne); }
 .graphe .bande { fill: #6D28D9; fill-opacity: .12; }
 .graphe .cible { fill: transparent; }
-.graphe .marque { cursor: pointer; outline: none; }
-.graphe .marque.choisi .cible, .graphe .marque:focus-visible .cible { fill: rgba(31,41,55,.08); }
 @media (max-width: 760px) {
   .onglet { padding: 10px 8px; }
   .mois-tete { padding: 12px; } .mois-tete h2 { font-size: 23px; }
