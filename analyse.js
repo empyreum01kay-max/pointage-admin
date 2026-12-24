@@ -1,9 +1,8 @@
 'use strict';
 // Pointage Empyreum – onglet « Analyse » (direction uniquement).
-// Inactivite par jour, rythme de la journee, tendances qui se repetent et leur suivi documente.
+// Un mois a la fois : moyennes, jour choisi et une ligne par jour, avec les inactivites qui se repetent.
 // Charge avant app.js : ici seulement des fonctions, les ecouteurs sont poses par initAnalyse().
 
-const SUIVI = 'Suivi';  // Suivi/<id>.csv : a la racine du dossier Pointage, visible par la direction seulement
 const MIN = 60000;
 const REGLES = {
   fusion: 2,        // deux inactivites separees de 2 min au plus n'en font qu'une (souris bougee un instant)
@@ -14,8 +13,6 @@ const REGLES = {
   jours: 4          // ... et au moins 4 jours
 };
 const COULEURS = { actif: '#2792D1', inactif: '#6D28D9', pause: '#D97706' };
-const STATUTS = ['À clarifier', 'Expliqué (travail hors PC)', 'Pause non pointée', 'Réglé'];
-const SUIVI_TETE = 'DocumenteLe;Par;Type;De;A;Constat;Jours;Statut;Note';
 
 // ===================================================================== calcul
 const minuteDuJour = (t) => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
@@ -41,7 +38,7 @@ function jourAnalyse(evBruts, jour) {
     pauseMs: r.pause, netMs: r.net, inactifMs: r.inactivite, actifMs: r.actif };
 }
 
-// Tendances sur les jours termines et mesures. Renvoie [{type, de, a, jours:[{jour,de,a}], total, duree, sansPause}]
+// Tendances sur les jours termines et mesures. Renvoie [{type, de, a, jours}] : horaires medians et nombre de jours
 function chercherTendances(tousLesJours) {
   const jours = tousLesJours.filter((j) => j.mesure && !j.enCours && j.entree !== null);
   const res = [], assez = (n, total) => n >= REGLES.jours && n >= REGLES.part * total;
@@ -49,8 +46,8 @@ function chercherTendances(tousLesJours) {
 
   // 1) Entree pointee, mais premiere activite bien plus tard
   const departs = [];
-  for (const j of jours) { const p = j.longues.find((x) => estDepart(j, x)); if (p) departs.push({ jour: j.jour, de: j.entree, a: p[1], pause: j.pauses.length > 0 }); }
-  if (assez(departs.length, jours.length)) res.push(tendance('DEPART', departs, jours.length));
+  for (const j of jours) { const p = j.longues.find((x) => estDepart(j, x)); if (p) departs.push({ de: j.entree, a: p[1] }); }
+  if (assez(departs.length, jours.length)) res.push(tendance('DEPART', departs));
 
   // 2) Meme tranche horaire inactive jour apres jour
   const n = 24 * 60 / REGLES.pas, inact = new Array(n).fill(0);
@@ -77,15 +74,14 @@ function chercherTendances(tousLesJours) {
         const c = Math.min(p[1], a) - Math.max(p[0], de);
         if (c > commun) { commun = c; mieux = p; }
       }
-      if (mieux && commun >= Math.min(REGLES.pas, a - de)) touches.push({ jour: j.jour, de: mieux[0], a: mieux[1], pause: j.pauses.length > 0 });
+      if (mieux && commun >= Math.min(REGLES.pas, a - de)) touches.push({ de: mieux[0], a: mieux[1] });
     }
-    res.push(tendance('CRENEAU', touches, jours.length));
+    res.push(tendance('CRENEAU', touches));
   }
   return res;
 }
-function tendance(type, touches, total) {
-  return { type, jours: touches, total, de: mediane(touches.map((t) => t.de)), a: mediane(touches.map((t) => t.a)),
-    duree: touches.reduce((s, t) => s + t.a - t.de, 0) / touches.length, sansPause: touches.filter((t) => !t.pause).length };
+function tendance(type, touches) {
+  return { type, jours: touches.length, de: mediane(touches.map((t) => t.de)), a: mediane(touches.map((t) => t.a)) };
 }
 
 // Moyennes sur les jours termines. L'Auto-Sortie n'est pas une vraie heure de depart : pas dans la moyenne des Sorties.
@@ -96,25 +92,10 @@ function moyennes(tousLesJours) {
     pause: moy(jours.map((j) => j.pauseMs)), net: moy(jours.map((j) => j.netMs)), inactif: moy(mesures.map((j) => j.inactifMs)), actif: moy(mesures.map((j) => j.actifMs)) };
 }
 const ouTiret = (v, f) => v === null ? '–' : f(v);
-const parMois = (jours) => { const m = new Map(); for (const j of jours) { const k = j.jour.slice(0, 7); if (!m.has(k)) m.set(k, []); m.get(k).push(j); } return m; };
-
-// ===================================================================== suivi documente (Suivi/<id>.csv)
-function lireSuivi(texte) {
-  const lignes = (texte || '').split(/\r?\n/).filter((l) => l.trim());
-  return lignes.slice(1).map((l) => { const p = l.split(';'); return { le: new Date(p[0]), par: p[1] || '', type: p[2] || '', de: p[3] || '', a: p[4] || '', constat: p[5] || '', jours: p[6] || '', statut: p[7] || '', note: p[8] || '' }; });
-}
-const enMinutes = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
-// Derniere note sur la meme tendance (meme type, horaires qui se recoupent)
-function derniereNote(notes, t) {
-  return [...notes].reverse().find((x) => x.type === t.type && enMinutes(x.de) < t.a && enMinutes(x.a) > t.de) || null;
-}
-const constatTendance = (t) => t.type === 'DEPART'
-  ? `Entrée vers ${hm(t.de)}, première activité vers ${hm(t.a)}, ${t.jours.length} jours sur ${t.total}, ${dureeCourte(t.duree)} en moyenne`
-  : `Inactivité vers ${hm(t.de)}–${hm(t.a)}, ${t.jours.length} jours sur ${t.total}, ${dureeCourte(t.duree)} en moyenne`;
 
 // ===================================================================== chargement
 const jourCourt = (iso, opt = { weekday: 'short', day: '2-digit', month: '2-digit' }) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', opt);
-let analyse = null, anaDemande = 0, tendCourante = null;
+let analyse = null, anaDemande = 0;
 let anaCache = {};  // {id: {dossiers, jours: Map(jour -> jourAnalyse|null)}}, vide a chaque ouverture de l'onglet
 
 function initAnalyse() {
@@ -122,10 +103,8 @@ function initAnalyse() {
   $('ana-periode').addEventListener('change', chargerAnalyse);
   $('mois-avant').addEventListener('click', () => changerMois(-1));
   $('mois-apres').addEventListener('click', () => changerMois(1));
-  $('suivi-statut').replaceChildren(...STATUTS.map((s) => el('option', { value: s, text: s })));
-  $('suivi-enregistrer').addEventListener('click', enregistrerSuivi);
   let largeur = 0;
-  new ResizeObserver(() => { const l = $('ana-jours').clientWidth; if (analyse && l && l !== largeur) { largeur = l; dessinerAnalyse(); } }).observe($('ana-jours'));
+  new ResizeObserver(() => { const l = $('ana-rythme').clientWidth; if (analyse && l && l !== largeur) { largeur = l; dessinerMois(); } }).observe($('ana-rythme'));
 }
 
 // Dossiers de jours d'une personne : une seule liste, sans lire les fichiers
@@ -179,14 +158,14 @@ async function chargerAnalyse() {
       const id = sel.value, vide = (t) => { $('ana-contenu').hidden = true; $('ana-vide').hidden = false; $('ana-vide').textContent = t; $('ana-info').textContent = ''; };
       if (!id) { vide('Aucun collaborateur actif.'); return; }
       const nbMois = Number($('ana-periode').value), de = ilYaMois(nbMois), auj = jourIso();
-      const [jours, suivi] = await Promise.all([lirePeriode(id, de, auj), lireFichier(`${SUIVI}/${id}.csv`)]);
+      const jours = await lirePeriode(id, de, auj);
       if (demande !== anaDemande) return;  // une autre personne a ete choisie entre-temps
       const mois = [...new Set(anaCache[id].dossiers.filter((d) => !d.corr).map((d) => d.jour.slice(0, 7)))].sort();
       if (!mois.length) { analyse = null; vide('Aucun pointage enregistré.'); return; }
       const moisVu = analyse && analyse.id === id && mois.includes(analyse.moisVu) ? analyse.moisVu : mois[mois.length - 1];
       const joursMois = await lirePeriode(id, moisVu + '-01', moisVu + '-31');
       if (demande !== anaDemande) return;
-      analyse = { id, nom: sel.selectedOptions[0].textContent, nbMois, jours, tendances: chercherTendances(jours), notes: lireSuivi(suivi && suivi.texte), mois, moisVu, joursMois };
+      analyse = { id, nom: sel.selectedOptions[0].textContent, jours, mois, moisVu, joursMois, choisi: null };
       const premier = anaCache[id].dossiers.reduce((m, d) => d.jour < m ? d.jour : m, auj), date = (j) => jourCourt(j, { day: 'numeric', month: 'long', year: 'numeric' });
       $('ana-info').textContent = premier > de ? `Toutes les données disponibles, depuis le ${date(premier)}.` : `Depuis le ${date(de)}.`;
       $('ana-contenu').hidden = false; $('ana-vide').hidden = true;
@@ -203,7 +182,7 @@ async function changerMois(sens) {
     try {
       const joursMois = await lirePeriode(a.id, m + '-01', m + '-31');
       if (demande !== anaDemande) return;
-      a.moisVu = m; a.joursMois = joursMois;
+      a.moisVu = m; a.joursMois = joursMois; a.choisi = null;
       dessinerMois();
     } catch (e) { toast(e.message, true); }
   });
@@ -216,103 +195,43 @@ function svg(tag, attrs = {}, ...enfants) {
   for (const c of enfants) if (c) e.append(c);
   return e;
 }
-// Zone sensible : survol, toucher et clavier affichent le detail dans la ligne de lecture
-function sensible(g, lecture, texte) {
-  const montrer = () => { lecture.textContent = texte; for (const x of g.parentNode.querySelectorAll('.choisi')) x.classList.remove('choisi'); g.classList.add('choisi'); };
-  g.setAttribute('tabindex', '0'); g.setAttribute('role', 'img'); g.setAttribute('aria-label', texte);
-  for (const ev of ['pointerenter', 'click', 'focus']) g.addEventListener(ev, montrer);
-  return g;
-}
-
 function dessinerAnalyse() {
-  const { jours, tendances, nbMois } = analyse, m = moyennes(jours);
+  const m = moyennes(analyse.jours);
   $('ana-tuiles').replaceChildren(
     compteur(m.nb, m.nb > 1 ? 'jours' : 'jour', 'gris'), compteur(ouTiret(m.net, fmtDuree), 'net / jour', 'bleu'),
     compteur(ouTiret(m.inactif, fmtDuree), 'inactif / jour', 'violet'), compteur(ouTiret(m.actif, fmtDuree), 'actif / jour', 'bleu'));
   dessinerMois();
-  dessinerTendances(tendances);
-  // 6 et 12 mois : une colonne et une ligne par mois ; le detail des jours est dans la vue du mois
-  const longue = nbMois > 2, somme = (l, k) => l.reduce((s, j) => s + j[k], 0);
-  $('ana-jours-titre').textContent = longue ? 'Moyenne par jour, mois par mois' : 'Temps par jour';
-  const barres = !longue ? jours.map((j) => ({ court: jourCourt(j.jour, { day: '2-digit', month: '2-digit' }), nom: jourCourt(j.jour) + (j.enCours ? ' (en cours)' : ''), net: j.netMs, actif: j.actifMs, inactif: j.mesure ? j.inactifMs : null }))
-    : [...parMois(jours)].map(([k, l]) => ({ k, m: moyennes(l) })).filter((x) => x.m.nb).map(({ k, m: x }) => ({ court: jourCourt(k + '-01', { month: 'short' }), nom: `${nomMois(k)}, ${x.nb} jours, en moyenne`, net: x.net, actif: x.actif === null ? x.net : x.actif, inactif: x.inactif }));
-  $('ana-jours-lecture').textContent = longue ? 'Touchez un mois pour le détail.' : 'Touchez un jour pour le détail.';
-  dessinerJours(barres);
-  const ligne = (tag, vals) => el('tr', {}, ...vals.map((v, i) => el(i ? tag : 'th', i ? {} : { scope: 'row' }, String(v))));
-  const totaux = (nom, l) => ligne('td', [nom, ...['pauseMs', 'netMs', 'inactifMs', 'actifMs'].map((k) => fmtDuree(somme(l, k)))]);
-  $('ana-table').replaceChildren(
-    el('thead', {}, ligne('th', [longue ? 'Mois' : 'Jour', 'Pauses', 'Temps net', 'Inactivité', 'Temps actif'])),
-    el('tbody', {}, ...(longue ? [...parMois(jours)].reverse().map(([k, l]) => totaux(nomMois(k), l))
-      : [...jours].reverse().map((j) => ligne('td', [jourCourt(j.jour) + (j.enCours ? ' (en cours)' : ''), fmtDuree(j.pauseMs), fmtDuree(j.netMs), j.mesure ? fmtDuree(j.inactifMs) : 'non mesurée', j.mesure ? fmtDuree(j.actifMs) : '–'])))),
-    el('tfoot', {}, totaux('Total', jours)));
-  dessinerNotes();
 }
 
 const nomMois = (k) => { const t = jourCourt(k + '-01', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
+const enMinutesTexte = (ms) => dureeCourte(Math.floor(ms / MIN));
 
-// Vue d'un mois : titre avec fleches, moyennes du mois, une ligne par jour
+// Vue d'un mois : titre avec fleches, moyennes du mois, jour choisi dans les memes colonnes, puis une ligne par jour
 function dessinerMois() {
-  const { mois, moisVu, joursMois } = analyse, i = mois.indexOf(moisVu), m = moyennes(joursMois);
+  const { nom, mois, moisVu, joursMois } = analyse, i = mois.indexOf(moisVu), m = moyennes(joursMois);
   $('mois-titre').textContent = nomMois(moisVu);
+  $('mois-sous').textContent = `${nom} · ${joursMois.length} jour${joursMois.length > 1 ? 's' : ''}`;
   $('mois-avant').disabled = i <= 0; $('mois-apres').disabled = i >= mois.length - 1;
-  const valeur = (t, v) => el('div', {}, el('dt', { text: t }), el('dd', { text: v }));
-  $('mois-moyennes').replaceChildren(valeur('Entrée', ouTiret(m.entree, hm)), valeur('Sortie', ouTiret(m.sortie, hm)), valeur('Pauses', ouTiret(m.pause, fmtDuree)),
-    valeur('Temps net', ouTiret(m.net, fmtDuree)), valeur('Inactif', ouTiret(m.inactif, (v) => dureeCourte(Math.floor(v / MIN)))), valeur('Temps actif', ouTiret(m.actif, fmtDuree)));
-  $('mois-base').textContent = `Moyennes par jour sur ${m.nb} jour${m.nb > 1 ? 's' : ''}. Temps net = présence moins pauses. Temps actif = temps net moins inactivité.`;
-  $('ana-rythme-lecture').textContent = 'Touchez une ligne pour les heures.';
+  remplirValeurs('mois-moyennes', [ouTiret(m.entree, hm), ouTiret(m.sortie, hm), ouTiret(m.pause, fmtDuree), ouTiret(m.net, fmtDuree), ouTiret(m.inactif, enMinutesTexte), ouTiret(m.actif, fmtDuree)]);
+  $('ana-jour').hidden = $('jour-inactif').hidden = !joursMois.length;
   if (joursMois.length) dessinerRythme(joursMois, chercherTendances(joursMois));
   else $('ana-rythme').replaceChildren(el('p', { class: 'discret', text: 'Aucun pointage ce mois-ci.' }));
 }
+function remplirValeurs(ligne, valeurs) { $(ligne).querySelectorAll('td').forEach((td, i) => { td.textContent = valeurs[i]; }); }
 
-function dessinerTendances(tendances) {
-  const zone = $('ana-tendances');
-  const mesures = analyse.jours.filter((j) => j.mesure && !j.enCours).length;
-  if (!tendances.length) {
-    zone.replaceChildren(el('p', { class: 'discret', text: mesures < REGLES.jours
-      ? `Pas encore assez de jours mesurés (${mesures}, il en faut au moins ${REGLES.jours}).` : 'Aucune inactivité ne se répète sur cette période.' }));
-    return;
-  }
-  zone.replaceChildren(...tendances.map((t) => {
-    const note = derniereNote(analyse.notes, t), depart = t.type === 'DEPART';
-    return el('article', { class: 'tendance' },
-      el('div', { class: 'tend-tete' }, el('strong', { text: depart ? `Inactif dès l'Entrée : ${hm(t.de)} → ${hm(t.a)}` : `Inactif vers ${hm(t.de)}–${hm(t.a)}` }),
-        note ? el('span', { class: 'etiquette', text: note.statut }) : null),
-      el('p', { text: `${t.jours.length} jours sur ${t.total}, ${dureeCourte(t.duree)} en moyenne.` + (depart ? ''
-        : t.sansPause === 0 ? ' Une pause est pointée à un autre moment ces jours-là.'
-          : t.sansPause === t.jours.length ? ' Aucune pause pointée ces jours-là.' : ` Aucune pause pointée ${t.sansPause} de ces jours.`) }),
-      el('details', {}, el('summary', { text: 'Voir les jours' }), el('ul', { class: 'tend-jours' }, ...t.jours.map((j) => el('li', { text: `${jourCourt(j.jour)}  ${hm(j.de)}–${hm(j.a)}` })))),
-      note && note.note ? el('p', { class: 'discret', text: `${note.le.toLocaleDateString('fr-FR')} : ${note.note}` }) : null,
-      el('button', { class: 'btn gris petit', type: 'button', text: 'Documenter', onclick: () => ouvrirSuivi(t) }));
-  }));
-}
-
-// Colonnes empilees : temps actif + inactivite = temps net
-function dessinerJours(barres) {
-  const zone = $('ana-jours'), lecture = $('ana-jours-lecture');
-  if (!barres.length) { zone.replaceChildren(el('p', { class: 'discret', text: 'Aucun pointage sur cette période.' })); return; }
-  const L = Math.max(zone.clientWidth, 280), H = 190, g = 30, bas = 22, haut = 8;
-  const max = Math.max(1, Math.ceil(Math.max(...barres.map((j) => j.net)) / (120 * MIN)) * 2);
-  const y = (ms) => haut + (H - haut - bas) * (1 - ms / (max * 60 * MIN)), pas = (L - g) / barres.length, l = Math.min(24, Math.max(4, pas * 0.62));
-  const s = svg('svg', { width: L, height: H, viewBox: `0 0 ${L} ${H}`, role: 'group', 'aria-label': 'Temps actif et inactivité par jour' });
-  for (let h = 0; h <= max; h += 2) s.append(svg('line', { x1: g, x2: L, y1: y(h * 60 * MIN), y2: y(h * 60 * MIN), class: 'grille' }), svg('text', { x: g - 6, y: y(h * 60 * MIN) + 4, 'text-anchor': 'end', text: h + ' h' }));
-  const tous = Math.ceil(42 / pas);
-  barres.forEach((j, i) => {
-    const x = g + pas * i + (pas - l) / 2, y0 = y(0), yA = y(j.actif), yN = y(j.net), G = svg('g', { class: 'marque' });
-    G.append(svg('rect', { x: g + pas * i, y: 0, width: pas, height: H, class: 'cible' }));
-    const colonne = (a, b, couleur, sommet) => { if (b - a < 0.5) return; const r = sommet ? Math.min(4, l / 2, b - a) : 0;
-      G.append(svg('path', { d: `M${x} ${b}V${a + r}q0 ${-r} ${r} ${-r}h${l - 2 * r}q${r} 0 ${r} ${r}V${b}z`, fill: couleur })); };
-    const reste = yA - yN >= 3;
-    colonne(yA, y0, COULEURS.actif, !reste);
-    if (reste) colonne(yN, yA - 2, COULEURS.inactif, true);
-    s.append(sensible(G, lecture, `${j.nom} : net ${fmtDuree(j.net)}, dont inactivité ${j.inactif === null ? 'non mesurée' : fmtDuree(j.inactif)}, actif ${fmtDuree(j.actif)}`));
-    if (i % tous === 0) s.append(svg('text', { x: g + pas * (i + 0.5), y: H - 6, 'text-anchor': 'middle', text: j.court }));
-  });
-  zone.replaceChildren(s);
+function choisirJour(j) {
+  analyse.choisi = j.jour;
+  const t = jourCourt(j.jour, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('jour-nom').textContent = t[0].toUpperCase() + t.slice(1);
+  remplirValeurs('jour-valeurs', [hm(j.entree), j.enCours ? 'en cours' : fmtHeure(j.sortie) + (j.sortieAuto ? ' (auto)' : ''), fmtDuree(j.pauseMs), fmtDuree(j.netMs), j.mesure ? enMinutesTexte(j.inactifMs) : '–', j.mesure ? fmtDuree(j.actifMs) : '–']);
+  const longues = j.longues.map(([a, b]) => hm(a) + '–' + hm(b));
+  $('jour-inactif').replaceChildren(...(!j.mesure ? ['Inactivité non mesurée ce jour.'] : longues.length ? ['Inactif 10 min ou plus : ', ...longues.map((l) => el('span', { class: 'plage', text: l }))] : ['Aucune inactivité de 10 min ou plus.']));
+  for (const g of $('ana-rythme').querySelectorAll('.marque')) { const oui = g.dataset.jour === j.jour; g.classList.toggle('choisi', oui); g.setAttribute('aria-pressed', oui); }
 }
 
 // Une ligne par jour, l'heure de gauche a droite : ce qui se repete s'aligne en colonne
 function dessinerRythme(jours, tendances) {
-  const zone = $('ana-rythme'), lecture = $('ana-rythme-lecture');
+  const zone = $('ana-rythme');
   const bornes = jours.flatMap((j) => j.presence.flat());
   const m0 = Math.floor(Math.min(...bornes) / 60) * 60, m1 = Math.max(m0 + 60, Math.ceil(Math.max(...bornes) / 60) * 60);
   const L = Math.max(zone.clientWidth, 280), g = 62, h = 16, haut = 22, H = haut + jours.length * h + 4;
@@ -326,43 +245,11 @@ function dessinerRythme(jours, tendances) {
     G.append(svg('rect', { x: 0, y, width: L, height: h, class: 'cible' }), svg('text', { x: 0, y: y + 12, text: jourCourt(j.jour) }));
     const blocs = (l, couleur, opacite) => { for (const [a, b] of l) G.append(svg('rect', { x: x(a), y: y + 3, width: Math.max(1.5, x(b) - x(a)), height: h - 6, rx: 1.5, fill: couleur, 'fill-opacity': opacite })); };
     blocs(j.presence, COULEURS.actif, 0.35); blocs(j.pauses, '#fff', 1); blocs(j.pauses, COULEURS.pause, 1); blocs(j.inactif, COULEURS.inactif, 1);
-    const longues = j.longues.map(([a, b]) => hm(a) + '–' + hm(b)).join(', ');
-    s.append(sensible(G, lecture, `${jourCourt(j.jour)} : Entrée ${hm(j.entree)}, ${j.enCours ? 'en cours' : 'Sortie ' + fmtHeure(j.sortie) + (j.sortieAuto ? ' (auto)' : '')}. ` + (!j.mesure ? 'Inactivité non mesurée.' : longues ? `Inactif 10 min ou plus : ${longues}` : 'Aucune inactivité de 10 min ou plus.')));
+    G.dataset.jour = j.jour;
+    G.setAttribute('tabindex', '0'); G.setAttribute('role', 'button'); G.setAttribute('aria-label', jourCourt(j.jour));
+    for (const e of ['pointerenter', 'click', 'focus']) G.addEventListener(e, () => choisirJour(j));
+    s.append(G);
   });
   zone.replaceChildren(s);
-}
-
-function dessinerNotes() {
-  $('ana-notes').replaceChildren(...(analyse.notes.length ? [...analyse.notes].reverse().map((n) => el('li', {},
-    el('div', {}, el('strong', { text: n.le.toLocaleDateString('fr-FR') }), ' · ', el('span', { class: 'etiquette', text: n.statut }), ' · ' + n.par),
-    el('div', { text: n.constat }), n.note ? el('div', { class: 'discret', text: n.note }) : null)) : [el('li', { class: 'discret', text: 'Rien de documenté pour le moment.' })]));
-}
-
-function ouvrirSuivi(t) {
-  tendCourante = { t, id: analyse.id };
-  const note = derniereNote(analyse.notes, t);
-  $('suivi-titre').textContent = `Documenter : ${analyse.nom}`;
-  $('suivi-constat').textContent = constatTendance(t);
-  $('suivi-statut').value = note && STATUTS.includes(note.statut) ? note.statut : STATUTS[0];
-  $('suivi-note').value = ''; $('suivi-erreur').textContent = '';
-  $('dlg-suivi').showModal();
-}
-
-async function enregistrerSuivi() {
-  const { t, id } = tendCourante, propre = (v) => String(v).replace(/[;\r\n]+/g, ' ').trim();
-  const note = propre($('suivi-note').value), statut = $('suivi-statut').value, bouton = $('suivi-enregistrer');
-  if (!note && statut !== STATUTS[0]) { $('suivi-erreur').textContent = 'Indiquez en une phrase ce qui a été convenu.'; $('suivi-note').focus(); return; }
-  const qui = compte && compte.username ? compte.username.split('@')[0] : 'direction';
-  const ligne = [horodatage(new Date()), qui, t.type, hm(t.de), hm(t.a), constatTendance(t), t.jours.map((j) => `${j.jour} ${hm(j.de)}-${hm(j.a)}`).join(', '), statut, note].map(propre).join(';');
-  const rel = `${SUIVI}/${id}.csv`;
-  bouton.disabled = true;
-  try {
-    const f = await lireFichier(rel);
-    const texte = (f ? f.texte.replace(/\s*$/, '\r\n') : SUIVI_TETE + '\r\n') + ligne + '\r\n';
-    await envoyer(rel, '\uFEFF' + texte, f && f.etag ? { 'If-Match': f.etag } : {});
-    if (analyse.id === id) { analyse.notes = lireSuivi(texte); dessinerTendances(analyse.tendances); dessinerNotes(); }
-    $('dlg-suivi').close();
-    toast('Documenté.');
-  } catch (e) { $('suivi-erreur').textContent = e.code === 412 ? 'Modifié entre-temps, réessayez.' : e.message; }
-  finally { bouton.disabled = false; }
+  choisirJour(jours.find((j) => j.jour === analyse.choisi) || jours[jours.length - 1]);
 }

@@ -90,34 +90,29 @@
     <p class="vide carte" id="ana-vide" hidden></p>
     <div id="ana-contenu" hidden>
       <div class="compteurs" id="ana-tuiles"></div>
-      <div class="carte bloc" id="ana-mois">
+      <div class="carte mois" id="ana-mois">
         <div class="mois-tete">
           <button class="fleche" type="button" id="mois-avant" aria-label="Mois précédent">‹</button>
-          <h2 id="mois-titre" aria-live="polite"></h2>
+          <div aria-live="polite"><h2 id="mois-titre"></h2><p id="mois-sous"></p></div>
           <button class="fleche" type="button" id="mois-apres" aria-label="Mois suivant">›</button>
         </div>
-        <dl class="moyennes" id="mois-moyennes"></dl>
-        <p class="discret" id="mois-base"></p>
-        <p class="legende"><span class="item"><span class="cle present"></span>Présent</span> <span class="item"><span class="cle inactif"></span>Inactif</span> <span class="item"><span class="cle pause"></span>Pause pointée</span> <span class="item"><span class="cle bande-cle"></span>Tendance</span></p>
-        <p class="lecture" id="ana-rythme-lecture"></p>
-        <div class="graphe" id="ana-rythme"></div>
-      </div>
-      <div class="carte bloc">
-        <h2>Tendances</h2>
-        <p class="discret">Une inactivité dit seulement que ni souris ni clavier n'ont servi. Téléphone, réunion ou lecture sur papier donnent la même image : à clarifier avec la personne.</p>
-        <div id="ana-tendances"></div>
-      </div>
-      <div class="carte bloc">
-        <h2 id="ana-jours-titre">Temps par jour</h2>
-        <p class="legende"><span class="item"><span class="cle actif"></span>Temps actif</span> <span class="item"><span class="cle inactif"></span>Inactivité</span> <span class="discret">ensemble : temps net (présence moins pauses)</span></p>
-        <p class="lecture" id="ana-jours-lecture">Touchez un jour pour le détail.</p>
-        <div class="graphe" id="ana-jours"></div>
-        <details><summary>Tableau et totaux</summary><div class="ana-defile"><table class="ana-table" id="ana-table"></table></div></details>
-        <p class="discret">Le temps actif est un indicateur. Le temps de travail reste le temps net.</p>
-      </div>
-      <div class="carte bloc">
-        <h2>Suivi documenté</h2>
-        <ul class="ana-notes" id="ana-notes"></ul>
+        <table class="valeurs">
+          <thead><tr><th scope="col">Entrée</th><th scope="col">Sortie</th><th scope="col">Pauses</th><th scope="col">Temps net</th><th scope="col">Inactif</th><th scope="col">Temps actif</th></tr></thead>
+          <tbody>
+            <tr class="nom-ligne"><th colspan="6" scope="rowgroup">Moyenne du mois, par jour</th></tr>
+            <tr class="moyenne" id="mois-moyennes"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          </tbody>
+          <tbody id="ana-jour">
+            <tr class="nom-ligne"><th colspan="6" scope="rowgroup" id="jour-nom"></th></tr>
+            <tr id="jour-valeurs"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table>
+        <p class="jour-inactif" id="jour-inactif"></p>
+        <div class="mois-corps">
+          <p class="legende"><span class="item"><span class="cle present"></span>Présent</span> <span class="item"><span class="cle inactif"></span>Inactif</span> <span class="item"><span class="cle pause"></span>Pause pointée</span> <span class="item"><span class="cle bande-cle"></span>Tendance</span></p>
+          <div class="graphe" id="ana-rythme"></div>
+          <p class="discret">Touchez un jour pour voir ses heures. Temps net = présence moins pauses. Temps actif = temps net moins inactivité. Inactif veut dire sans souris ni clavier, aussi au téléphone ou en réunion.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -162,20 +157,6 @@
     <p class="erreur" id="corr-erreur"></p>
     <div class="boutons">
       <button class="btn sombre" value="ok">Fermer</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="dlg-suivi">
-  <form method="dialog">
-    <h2 id="suivi-titre">Documenter</h2>
-    <p id="suivi-constat"></p>
-    <label>Statut<select id="suivi-statut"></select></label>
-    <label>Explication ou accord<input id="suivi-note" maxlength="300" placeholder="ex. réunion d'équipe chaque matin"></label>
-    <p class="erreur" id="suivi-erreur"></p>
-    <div class="boutons">
-      <button class="btn gris" value="annuler">Annuler</button>
-      <button class="btn sombre" type="button" id="suivi-enregistrer">Enregistrer</button>
     </div>
   </form>
 </dialog>
