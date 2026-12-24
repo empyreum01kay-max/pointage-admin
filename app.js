@@ -390,7 +390,7 @@ function montrerVue(v) {
   $('vue-collaborateurs').hidden = v !== 'collaborateurs';
   $('vue-journee').hidden = v !== 'journee';
   $('vue-analyse').hidden = v !== 'analyse';
-  return v === 'collaborateurs' ? chargerCollaborateurs() : v === 'analyse' ? chargerAnalyse() : chargerJournee();
+  return v === 'collaborateurs' ? chargerCollaborateurs() : v === 'analyse' ? ouvrirAnalyse() : chargerJournee();
 }
 document.querySelectorAll('.onglet').forEach((b) => b.addEventListener('click', () => montrerVue(b.dataset.vue)));
 $('btn-actualiser').addEventListener('click', () => montrerVue(vue));

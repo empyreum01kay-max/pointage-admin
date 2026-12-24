@@ -80,32 +80,40 @@
     <div class="ana-filtres">
       <select id="ana-personne" aria-label="Collaborateur"></select>
       <select id="ana-periode" aria-label="Période">
-        <option value="14">2 semaines</option>
-        <option value="28" selected>4 semaines</option>
-        <option value="56">8 semaines</option>
+        <option value="1" selected>1 mois</option>
+        <option value="2">2 mois</option>
+        <option value="6">6 mois</option>
+        <option value="12">12 mois</option>
       </select>
     </div>
+    <p class="discret ana-info" id="ana-info" role="status"></p>
     <p class="vide carte" id="ana-vide" hidden></p>
     <div id="ana-contenu" hidden>
       <div class="compteurs" id="ana-tuiles"></div>
+      <div class="carte bloc" id="ana-mois">
+        <div class="mois-tete">
+          <button class="fleche" type="button" id="mois-avant" aria-label="Mois précédent">‹</button>
+          <h2 id="mois-titre" aria-live="polite"></h2>
+          <button class="fleche" type="button" id="mois-apres" aria-label="Mois suivant">›</button>
+        </div>
+        <dl class="moyennes" id="mois-moyennes"></dl>
+        <p class="discret" id="mois-base"></p>
+        <p class="legende"><span class="item"><span class="cle present"></span>Présent</span> <span class="item"><span class="cle inactif"></span>Inactif</span> <span class="item"><span class="cle pause"></span>Pause pointée</span> <span class="item"><span class="cle bande-cle"></span>Tendance</span></p>
+        <p class="lecture" id="ana-rythme-lecture"></p>
+        <div class="graphe" id="ana-rythme"></div>
+      </div>
       <div class="carte bloc">
         <h2>Tendances</h2>
         <p class="discret">Une inactivité dit seulement que ni souris ni clavier n'ont servi. Téléphone, réunion ou lecture sur papier donnent la même image : à clarifier avec la personne.</p>
         <div id="ana-tendances"></div>
       </div>
       <div class="carte bloc">
-        <h2>Temps par jour</h2>
+        <h2 id="ana-jours-titre">Temps par jour</h2>
         <p class="legende"><span class="item"><span class="cle actif"></span>Temps actif</span> <span class="item"><span class="cle inactif"></span>Inactivité</span> <span class="discret">ensemble : temps net (présence moins pauses)</span></p>
         <p class="lecture" id="ana-jours-lecture">Touchez un jour pour le détail.</p>
         <div class="graphe" id="ana-jours"></div>
         <details><summary>Tableau et totaux</summary><div class="ana-defile"><table class="ana-table" id="ana-table"></table></div></details>
         <p class="discret">Le temps actif est un indicateur. Le temps de travail reste le temps net.</p>
-      </div>
-      <div class="carte bloc">
-        <h2>Déroulement des journées</h2>
-        <p class="legende"><span class="item"><span class="cle present"></span>Présent</span> <span class="item"><span class="cle inactif"></span>Inactif</span> <span class="item"><span class="cle pause"></span>Pause pointée</span> <span class="item"><span class="cle bande-cle"></span>Tendance</span></p>
-        <p class="lecture" id="ana-rythme-lecture">Touchez une ligne pour les heures.</p>
-        <div class="graphe" id="ana-rythme"></div>
       </div>
       <div class="carte bloc">
         <h2>Suivi documenté</h2>

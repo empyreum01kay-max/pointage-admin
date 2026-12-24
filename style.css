@@ -235,3 +235,13 @@ dialog label select { text-transform: none; letter-spacing: 0; font-weight: 400;
   .onglet { padding: 10px 8px; }
   .ana-table th, .ana-table td, .ana-table td:first-child { padding: 7px 3px; font-size: 12px; }
 }
+.ana-info { margin: -4px 0 12px; }
+.mois-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mois-tete h2 { font-size: 22px; margin: 0; text-align: center; }
+.fleche { width: 44px; height: 44px; border: 1px solid var(--ligne); border-radius: 10px; background: #fff; color: var(--texte); font: inherit; font-size: 26px; line-height: 1; cursor: pointer; }
+.fleche:hover { background: var(--fond); } .fleche:disabled { opacity: .3; cursor: default; }
+.moyennes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 14px 0 8px; }
+.moyennes div { text-align: center; }
+.moyennes dt { font-size: 12px; color: var(--discret); font-weight: 600; }
+.moyennes dd { margin: 0; font-size: 20px; font-weight: 700; }
+@media (max-width: 760px) { .moyennes { grid-template-columns: repeat(3, 1fr); } }

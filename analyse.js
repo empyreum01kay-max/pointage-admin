@@ -88,6 +88,16 @@ function tendance(type, touches, total) {
     duree: touches.reduce((s, t) => s + t.a - t.de, 0) / touches.length, sansPause: touches.filter((t) => !t.pause).length };
 }
 
+// Moyennes sur les jours termines. L'Auto-Sortie n'est pas une vraie heure de depart : pas dans la moyenne des Sorties.
+function moyennes(tousLesJours) {
+  const jours = tousLesJours.filter((j) => !j.enCours), mesures = jours.filter((j) => j.mesure);
+  const moy = (l) => l.length ? l.reduce((s, x) => s + x, 0) / l.length : null;
+  return { nb: jours.length, entree: moy(jours.map((j) => j.entree)), sortie: moy(jours.filter((j) => j.sortie !== null && !j.sortieAuto).map((j) => minuteDuJour(j.sortie))),
+    pause: moy(jours.map((j) => j.pauseMs)), net: moy(jours.map((j) => j.netMs)), inactif: moy(mesures.map((j) => j.inactifMs)), actif: moy(mesures.map((j) => j.actifMs)) };
+}
+const ouTiret = (v, f) => v === null ? '–' : f(v);
+const parMois = (jours) => { const m = new Map(); for (const j of jours) { const k = j.jour.slice(0, 7); if (!m.has(k)) m.set(k, []); m.get(k).push(j); } return m; };
+
 // ===================================================================== suivi documente (Suivi/<id>.csv)
 function lireSuivi(texte) {
   const lignes = (texte || '').split(/\r?\n/).filter((l) => l.trim());
@@ -105,35 +115,58 @@ const constatTendance = (t) => t.type === 'DEPART'
 // ===================================================================== chargement
 const jourCourt = (iso, opt = { weekday: 'short', day: '2-digit', month: '2-digit' }) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', opt);
 let analyse = null, anaDemande = 0, tendCourante = null;
+let anaCache = {};  // {id: {dossiers, jours: Map(jour -> jourAnalyse|null)}}, vide a chaque ouverture de l'onglet
 
 function initAnalyse() {
   $('ana-personne').addEventListener('change', chargerAnalyse);
   $('ana-periode').addEventListener('change', chargerAnalyse);
+  $('mois-avant').addEventListener('click', () => changerMois(-1));
+  $('mois-apres').addEventListener('click', () => changerMois(1));
   $('suivi-statut').replaceChildren(...STATUTS.map((s) => el('option', { value: s, text: s })));
   $('suivi-enregistrer').addEventListener('click', enregistrerSuivi);
   let largeur = 0;
   new ResizeObserver(() => { const l = $('ana-jours').clientWidth; if (analyse && l && l !== largeur) { largeur = l; dessinerAnalyse(); } }).observe($('ana-jours'));
 }
 
-// Lit tous les jours d'une personne depuis « depuis » (AAAA-MM-JJ)
-async function lirePeriode(id, depuis) {
-  const bases = [`${COLLAB}/${id}`, CORR];
-  const racines = await listerDossiers(bases);
-  const estJour = (x) => x.folder && /^\d{4}-\d{2}-\d{2}$/.test(x.name) && x.name >= depuis && x.name <= jourIso();
+// Dossiers de jours d'une personne : une seule liste, sans lire les fichiers
+async function listerJours(id) {
+  if (anaCache[id]) return anaCache[id];
+  const bases = [`${COLLAB}/${id}`, CORR], racines = await listerDossiers(bases);
+  const estJour = (x) => x.folder && /^\d{4}-\d{2}-\d{2}$/.test(x.name) && x.name <= jourIso();
   const dossiers = bases.flatMap((b) => (racines[b] || []).filter(estJour).map((x) => ({ jour: x.name, rel: `${b}/${x.name}`, corr: b === CORR })));
-  const listes = dossiers.length ? await listerDossiers(dossiers.map((d) => d.rel)) : {};
-  const aLire = [];
-  for (const d of dossiers) for (const it of listes[d.rel] || []) {
-    if (!it.file) continue;
-    if (it.name === id + '.csv') aLire.push({ jour: d.jour, it, source: d.corr ? 'correction' : 'client' });
-    else if (it.name === id + '.serveur.csv' && !d.corr) aLire.push({ jour: d.jour, it, source: 'serveur' });
-  }
-  const parJour = {};
-  for (let i = 0; i < aLire.length; i += 8) {  // 8 a la fois : SharePoint limite les rafales
-    await Promise.all(aLire.slice(i, i + 8).map(async (f) => { (parJour[f.jour] = parJour[f.jour] || []).push(lireEvenements(await telecharger(f.it), f.source)); }));
-  }
-  return Object.keys(parJour).sort().map((jour) => jourAnalyse(fusionner(...parJour[jour]), jour)).filter((j) => j.entree !== null);
+  return (anaCache[id] = { dossiers, jours: new Map() });
 }
+
+// Jours pointes de « de » a « a » inclus (AAAA-MM-JJ) ; ce qui a deja ete lu n'est pas relu
+async function lirePeriode(id, de, a) {
+  const c = await listerJours(id);
+  const dossiers = c.dossiers.filter((d) => d.jour >= de && d.jour <= a && !c.jours.has(d.jour));
+  if (dossiers.length) {
+    const listes = await listerDossiers(dossiers.map((d) => d.rel)), aLire = [], parJour = {};
+    for (const d of dossiers) for (const it of listes[d.rel] || []) {
+      if (!it.file) continue;
+      if (it.name === id + '.csv') aLire.push({ jour: d.jour, it, source: d.corr ? 'correction' : 'client' });
+      else if (it.name === id + '.serveur.csv' && !d.corr) aLire.push({ jour: d.jour, it, source: 'serveur' });
+    }
+    for (let i = 0; i < aLire.length; i += 8) {  // 8 a la fois : SharePoint limite les rafales
+      if (aLire.length > 80) $('ana-info').textContent = `Lecture des pointages : ${Math.round(100 * i / aLire.length)} %`;
+      await Promise.all(aLire.slice(i, i + 8).map(async (f) => { (parJour[f.jour] = parJour[f.jour] || []).push(lireEvenements(await telecharger(f.it), f.source)); }));
+    }
+    for (const d of dossiers) if (!c.jours.has(d.jour)) {
+      const j = parJour[d.jour] ? jourAnalyse(fusionner(...parJour[d.jour]), d.jour) : null;
+      c.jours.set(d.jour, j && j.entree !== null ? j : null);
+    }
+  }
+  return [...c.jours.values()].filter((j) => j && j.jour >= de && j.jour <= a).sort((x, y) => x.jour < y.jour ? -1 : 1);
+}
+
+function ilYaMois(n) {  // meme jour n mois plus tot (31 -> dernier jour du mois), le lendemain inclus
+  const d = new Date(), q = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - n);
+  d.setDate(Math.min(q, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()) + 1);
+  return jourIso(d);
+}
+
+function ouvrirAnalyse() { anaCache = {}; return chargerAnalyse(); }
 
 async function chargerAnalyse() {
   const demande = ++anaDemande;
@@ -143,18 +176,36 @@ async function chargerAnalyse() {
       const actifs = employes.filter(estActif), sel = $('ana-personne'), avant = sel.value;
       sel.replaceChildren(...actifs.map((e) => el('option', { value: ident(e), text: e.Nom || ident(e) })));
       if (actifs.some((e) => ident(e) === avant)) sel.value = avant;
-      $('ana-vide').hidden = true;
-      const id = sel.value;
-      if (!id) { $('ana-contenu').hidden = true; $('ana-vide').hidden = false; $('ana-vide').textContent = 'Aucun collaborateur actif.'; return; }
-      const d = new Date(); d.setDate(d.getDate() - Number($('ana-periode').value) + 1);
-      const [jours, suivi] = await Promise.all([lirePeriode(id, jourIso(d)), lireFichier(`${SUIVI}/${id}.csv`)]);
+      const id = sel.value, vide = (t) => { $('ana-contenu').hidden = true; $('ana-vide').hidden = false; $('ana-vide').textContent = t; $('ana-info').textContent = ''; };
+      if (!id) { vide('Aucun collaborateur actif.'); return; }
+      const nbMois = Number($('ana-periode').value), de = ilYaMois(nbMois), auj = jourIso();
+      const [jours, suivi] = await Promise.all([lirePeriode(id, de, auj), lireFichier(`${SUIVI}/${id}.csv`)]);
       if (demande !== anaDemande) return;  // une autre personne a ete choisie entre-temps
-      analyse = { id, nom: sel.selectedOptions[0].textContent, jours, tendances: chercherTendances(jours), notes: lireSuivi(suivi && suivi.texte) };
-      $('ana-contenu').hidden = !jours.length;
-      $('ana-vide').hidden = jours.length > 0;
-      $('ana-vide').textContent = 'Aucun pointage sur cette période.';
-      if (jours.length) dessinerAnalyse();
-    } catch (e) { if (demande === anaDemande) toast(e.message, true); }
+      const mois = [...new Set(anaCache[id].dossiers.filter((d) => !d.corr).map((d) => d.jour.slice(0, 7)))].sort();
+      if (!mois.length) { analyse = null; vide('Aucun pointage enregistré.'); return; }
+      const moisVu = analyse && analyse.id === id && mois.includes(analyse.moisVu) ? analyse.moisVu : mois[mois.length - 1];
+      const joursMois = await lirePeriode(id, moisVu + '-01', moisVu + '-31');
+      if (demande !== anaDemande) return;
+      analyse = { id, nom: sel.selectedOptions[0].textContent, nbMois, jours, tendances: chercherTendances(jours), notes: lireSuivi(suivi && suivi.texte), mois, moisVu, joursMois };
+      const premier = anaCache[id].dossiers.reduce((m, d) => d.jour < m ? d.jour : m, auj), date = (j) => jourCourt(j, { day: 'numeric', month: 'long', year: 'numeric' });
+      $('ana-info').textContent = premier > de ? `Toutes les données disponibles, depuis le ${date(premier)}.` : `Depuis le ${date(de)}.`;
+      $('ana-contenu').hidden = false; $('ana-vide').hidden = true;
+      dessinerAnalyse();
+    } catch (e) { if (demande === anaDemande) { $('ana-info').textContent = ''; toast(e.message, true); } }
+  });
+}
+
+async function changerMois(sens) {
+  const a = analyse, m = a && a.mois[a.mois.indexOf(a.moisVu) + sens];
+  if (!m) return;
+  const demande = ++anaDemande;
+  await occupe('ana-mois', async () => {
+    try {
+      const joursMois = await lirePeriode(a.id, m + '-01', m + '-31');
+      if (demande !== anaDemande) return;
+      a.moisVu = m; a.joursMois = joursMois;
+      dessinerMois();
+    } catch (e) { toast(e.message, true); }
   });
 }
 
@@ -174,20 +225,43 @@ function sensible(g, lecture, texte) {
 }
 
 function dessinerAnalyse() {
-  const { jours, tendances } = analyse;
-  const somme = (k) => jours.reduce((s, j) => s + j[k], 0);
+  const { jours, tendances, nbMois } = analyse, m = moyennes(jours);
   $('ana-tuiles').replaceChildren(
-    compteur(jours.length, jours.length > 1 ? 'jours' : 'jour', 'gris'), compteur(fmtDuree(somme('netMs') / jours.length), 'net / jour', 'bleu'),
-    compteur(fmtDuree(somme('inactifMs') / jours.length), 'inactif / jour', 'violet'), compteur(fmtDuree(somme('actifMs') / jours.length), 'actif / jour', 'bleu'));
+    compteur(m.nb, m.nb > 1 ? 'jours' : 'jour', 'gris'), compteur(ouTiret(m.net, fmtDuree), 'net / jour', 'bleu'),
+    compteur(ouTiret(m.inactif, fmtDuree), 'inactif / jour', 'violet'), compteur(ouTiret(m.actif, fmtDuree), 'actif / jour', 'bleu'));
+  dessinerMois();
   dessinerTendances(tendances);
-  dessinerJours(jours);
-  dessinerRythme(jours, tendances);
+  // 6 et 12 mois : une colonne et une ligne par mois ; le detail des jours est dans la vue du mois
+  const longue = nbMois > 2, somme = (l, k) => l.reduce((s, j) => s + j[k], 0);
+  $('ana-jours-titre').textContent = longue ? 'Moyenne par jour, mois par mois' : 'Temps par jour';
+  const barres = !longue ? jours.map((j) => ({ court: jourCourt(j.jour, { day: '2-digit', month: '2-digit' }), nom: jourCourt(j.jour) + (j.enCours ? ' (en cours)' : ''), net: j.netMs, actif: j.actifMs, inactif: j.mesure ? j.inactifMs : null }))
+    : [...parMois(jours)].map(([k, l]) => ({ k, m: moyennes(l) })).filter((x) => x.m.nb).map(({ k, m: x }) => ({ court: jourCourt(k + '-01', { month: 'short' }), nom: `${nomMois(k)}, ${x.nb} jours, en moyenne`, net: x.net, actif: x.actif === null ? x.net : x.actif, inactif: x.inactif }));
+  $('ana-jours-lecture').textContent = longue ? 'Touchez un mois pour le détail.' : 'Touchez un jour pour le détail.';
+  dessinerJours(barres);
   const ligne = (tag, vals) => el('tr', {}, ...vals.map((v, i) => el(i ? tag : 'th', i ? {} : { scope: 'row' }, String(v))));
+  const totaux = (nom, l) => ligne('td', [nom, ...['pauseMs', 'netMs', 'inactifMs', 'actifMs'].map((k) => fmtDuree(somme(l, k)))]);
   $('ana-table').replaceChildren(
-    el('thead', {}, ligne('th', ['Jour', 'Pauses', 'Temps net', 'Inactivité', 'Temps actif'])),
-    el('tbody', {}, ...[...jours].reverse().map((j) => ligne('td', [jourCourt(j.jour) + (j.enCours ? ' (en cours)' : ''), fmtDuree(j.pauseMs), fmtDuree(j.netMs), j.mesure ? fmtDuree(j.inactifMs) : 'non mesurée', j.mesure ? fmtDuree(j.actifMs) : '–']))),
-    el('tfoot', {}, ligne('td', ['Total', fmtDuree(somme('pauseMs')), fmtDuree(somme('netMs')), fmtDuree(somme('inactifMs')), fmtDuree(somme('actifMs'))])));
+    el('thead', {}, ligne('th', [longue ? 'Mois' : 'Jour', 'Pauses', 'Temps net', 'Inactivité', 'Temps actif'])),
+    el('tbody', {}, ...(longue ? [...parMois(jours)].reverse().map(([k, l]) => totaux(nomMois(k), l))
+      : [...jours].reverse().map((j) => ligne('td', [jourCourt(j.jour) + (j.enCours ? ' (en cours)' : ''), fmtDuree(j.pauseMs), fmtDuree(j.netMs), j.mesure ? fmtDuree(j.inactifMs) : 'non mesurée', j.mesure ? fmtDuree(j.actifMs) : '–'])))),
+    el('tfoot', {}, totaux('Total', jours)));
   dessinerNotes();
+}
+
+const nomMois = (k) => { const t = jourCourt(k + '-01', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
+
+// Vue d'un mois : titre avec fleches, moyennes du mois, une ligne par jour
+function dessinerMois() {
+  const { mois, moisVu, joursMois } = analyse, i = mois.indexOf(moisVu), m = moyennes(joursMois);
+  $('mois-titre').textContent = nomMois(moisVu);
+  $('mois-avant').disabled = i <= 0; $('mois-apres').disabled = i >= mois.length - 1;
+  const valeur = (t, v) => el('div', {}, el('dt', { text: t }), el('dd', { text: v }));
+  $('mois-moyennes').replaceChildren(valeur('Entrée', ouTiret(m.entree, hm)), valeur('Sortie', ouTiret(m.sortie, hm)), valeur('Pauses', ouTiret(m.pause, fmtDuree)),
+    valeur('Temps net', ouTiret(m.net, fmtDuree)), valeur('Inactif', ouTiret(m.inactif, (v) => dureeCourte(Math.floor(v / MIN)))), valeur('Temps actif', ouTiret(m.actif, fmtDuree)));
+  $('mois-base').textContent = `Moyennes par jour sur ${m.nb} jour${m.nb > 1 ? 's' : ''}. Temps net = présence moins pauses. Temps actif = temps net moins inactivité.`;
+  $('ana-rythme-lecture').textContent = 'Touchez une ligne pour les heures.';
+  if (joursMois.length) dessinerRythme(joursMois, chercherTendances(joursMois));
+  else $('ana-rythme').replaceChildren(el('p', { class: 'discret', text: 'Aucun pointage ce mois-ci.' }));
 }
 
 function dessinerTendances(tendances) {
@@ -213,24 +287,25 @@ function dessinerTendances(tendances) {
 }
 
 // Colonnes empilees : temps actif + inactivite = temps net
-function dessinerJours(jours) {
+function dessinerJours(barres) {
   const zone = $('ana-jours'), lecture = $('ana-jours-lecture');
+  if (!barres.length) { zone.replaceChildren(el('p', { class: 'discret', text: 'Aucun pointage sur cette période.' })); return; }
   const L = Math.max(zone.clientWidth, 280), H = 190, g = 30, bas = 22, haut = 8;
-  const max = Math.max(1, Math.ceil(Math.max(...jours.map((j) => j.netMs)) / (120 * MIN)) * 2);
-  const y = (ms) => haut + (H - haut - bas) * (1 - ms / (max * 60 * MIN)), pas = (L - g) / jours.length, l = Math.min(24, Math.max(4, pas * 0.62));
+  const max = Math.max(1, Math.ceil(Math.max(...barres.map((j) => j.net)) / (120 * MIN)) * 2);
+  const y = (ms) => haut + (H - haut - bas) * (1 - ms / (max * 60 * MIN)), pas = (L - g) / barres.length, l = Math.min(24, Math.max(4, pas * 0.62));
   const s = svg('svg', { width: L, height: H, viewBox: `0 0 ${L} ${H}`, role: 'group', 'aria-label': 'Temps actif et inactivité par jour' });
   for (let h = 0; h <= max; h += 2) s.append(svg('line', { x1: g, x2: L, y1: y(h * 60 * MIN), y2: y(h * 60 * MIN), class: 'grille' }), svg('text', { x: g - 6, y: y(h * 60 * MIN) + 4, 'text-anchor': 'end', text: h + ' h' }));
   const tous = Math.ceil(42 / pas);
-  jours.forEach((j, i) => {
-    const x = g + pas * i + (pas - l) / 2, y0 = y(0), yA = y(j.actifMs), yN = y(j.netMs), G = svg('g', { class: 'marque' });
+  barres.forEach((j, i) => {
+    const x = g + pas * i + (pas - l) / 2, y0 = y(0), yA = y(j.actif), yN = y(j.net), G = svg('g', { class: 'marque' });
     G.append(svg('rect', { x: g + pas * i, y: 0, width: pas, height: H, class: 'cible' }));
     const colonne = (a, b, couleur, sommet) => { if (b - a < 0.5) return; const r = sommet ? Math.min(4, l / 2, b - a) : 0;
       G.append(svg('path', { d: `M${x} ${b}V${a + r}q0 ${-r} ${r} ${-r}h${l - 2 * r}q${r} 0 ${r} ${r}V${b}z`, fill: couleur })); };
     const reste = yA - yN >= 3;
     colonne(yA, y0, COULEURS.actif, !reste);
     if (reste) colonne(yN, yA - 2, COULEURS.inactif, true);
-    s.append(sensible(G, lecture, `${jourCourt(j.jour)}${j.enCours ? ' (en cours)' : ''} : net ${fmtDuree(j.netMs)}, dont inactivité ${j.mesure ? fmtDuree(j.inactifMs) : 'non mesurée'}, actif ${fmtDuree(j.actifMs)}`));
-    if (i % tous === 0) s.append(svg('text', { x: g + pas * (i + 0.5), y: H - 6, 'text-anchor': 'middle', text: jourCourt(j.jour, { day: '2-digit', month: '2-digit' }) }));
+    s.append(sensible(G, lecture, `${j.nom} : net ${fmtDuree(j.net)}, dont inactivité ${j.inactif === null ? 'non mesurée' : fmtDuree(j.inactif)}, actif ${fmtDuree(j.actif)}`));
+    if (i % tous === 0) s.append(svg('text', { x: g + pas * (i + 0.5), y: H - 6, 'text-anchor': 'middle', text: j.court }));
   });
   zone.replaceChildren(s);
 }
