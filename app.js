@@ -72,7 +72,7 @@ async function jeton() {
 }
 
 function afficherConnexion(message = '') {
-  for (const v of ['vue-collaborateurs', 'vue-journee']) $(v).hidden = true;
+  for (const v of ['vue-collaborateurs', 'vue-journee', 'vue-analyse']) $(v).hidden = true;
   $('onglets').hidden = true; $('pied').hidden = true;
   $('vue-connexion').hidden = false;
   $('connexion-erreur').textContent = message;
@@ -258,7 +258,7 @@ function textesCorrections(evBruts) {
 function resumeJour(evenements, fin) {
   let etat = 'ABSENT', etatDepuis = null, dPres = null, dPause = null, dInact = null;
   let entree = null, sortie = null, sortieAuto = false, presence = 0, pause = 0, inact = 0;
-  const pPause = [], pInact = []; let finsAttente = [], finsSans = [];
+  const pPause = [], pInact = [], pPres = []; let finsAttente = [], finsSans = [];
   const fermerInact = (t) => { if (dInact !== null) { if (t > dInact) { inact += t - dInact; pInact.push([dInact, t]); } dInact = null; } };
   for (const e of evenements) {
     const t = e.heure.getTime(), ty = e.type;
@@ -278,24 +278,26 @@ function resumeJour(evenements, fin) {
       if (etat !== 'ABSENT') {
         if (dPause !== null) { pause += t - dPause; pPause.push([dPause, t]); dPause = null; }
         fermerInact(t);
-        presence += t - dPres; dPres = null;
+        presence += t - dPres; pPres.push([dPres, t]); dPres = null;
         etat = 'ABSENT'; etatDepuis = t; sortie = t; sortieAuto = ty === 'AUTO_SORTIE';
         if (sortieAuto) finsSans = finsSans.concat(finsAttente);
         finsAttente = [];
       }
     }
   }
+  // periodes* : terminees seulement (affichage Journee) ; toutes* : avec celle encore ouverte (Analyse)
+  const toutesPauses = [...pPause], toutesInactivites = [...pInact];
   let inactEnCours = false, pausesOuvertes = 0;
   if (etat !== 'ABSENT' && fin > dPres) {
-    presence += fin - dPres;
-    if (dPause !== null) { pausesOuvertes = 1; if (fin > dPause) pause += fin - dPause; }
-    if (dInact !== null) { inactEnCours = true; if (fin > dInact) inact += fin - dInact; }
+    presence += fin - dPres; pPres.push([dPres, fin]);
+    if (dPause !== null) { pausesOuvertes = 1; if (fin > dPause) { pause += fin - dPause; toutesPauses.push([dPause, fin]); } }
+    if (dInact !== null) { inactEnCours = true; if (fin > dInact) { inact += fin - dInact; toutesInactivites.push([dInact, fin]); } }
     finsSans = finsSans.concat(finsAttente);
   }
   const net = Math.max(presence - pause, 0), actif = Math.max(net - inact, 0);
   return { etat, etatDepuis, entree, sortie, sortieAuto, presence, pause, nbPauses: pPause.length + pausesOuvertes,
     inactivite: inact, nbInactivites: pInact.length + (inactEnCours ? 1 : 0), net, actif,
-    periodesPause: pPause, periodesInactivite: pInact, finsSansSortie: finsSans, nbEvenements: evenements.length };
+    periodesPause: pPause, periodesInactivite: pInact, periodesPresence: pPres, toutesPauses, toutesInactivites, finsSansSortie: finsSans, nbEvenements: evenements.length };
 }
 
 const fmtDuree = (ms) => { const m = Math.max(Math.floor(ms / 60000), 0); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
@@ -387,7 +389,8 @@ function montrerVue(v) {
   document.querySelectorAll('.onglet').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v));
   $('vue-collaborateurs').hidden = v !== 'collaborateurs';
   $('vue-journee').hidden = v !== 'journee';
-  return v === 'collaborateurs' ? chargerCollaborateurs() : chargerJournee();
+  $('vue-analyse').hidden = v !== 'analyse';
+  return v === 'collaborateurs' ? chargerCollaborateurs() : v === 'analyse' ? ouvrirAnalyse() : chargerJournee();
 }
 document.querySelectorAll('.onglet').forEach((b) => b.addEventListener('click', () => montrerVue(b.dataset.vue)));
 $('btn-actualiser').addEventListener('click', () => montrerVue(vue));
@@ -753,8 +756,9 @@ async function chargerJournee() {
 
 // ===================================================================== lancement
 horloge(); setInterval(horloge, 1000);
-setInterval(() => { if (!$('vue-connexion').hidden || document.hidden || document.querySelector('dialog[open]') || !racine) return; montrerVue(vue); }, 120000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && racine && $('vue-connexion').hidden && !document.querySelector('dialog[open]')) montrerVue(vue); });
+initAnalyse();
+setInterval(() => { if (!$('vue-connexion').hidden || document.hidden || document.querySelector('dialog[open]') || !racine || vue === 'analyse') return; montrerVue(vue); }, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && racine && vue !== 'analyse' && $('vue-connexion').hidden && !document.querySelector('dialog[open]')) montrerVue(vue); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 (async () => {
   if (!CFG.clientId || CFG.clientId === 'A-REMPLIR') { afficherConnexion("Application pas encore configurée (config.js : clientId)."); $('btn-connexion').disabled = true; return; }

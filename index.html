@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="config.js"></script>
 <script src="msal-browser.min.js"></script>
+<script src="analyse.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -20,6 +21,7 @@
   <img src="logo.png" alt="Empyreum" class="logo">
   <nav id="onglets" class="onglets" hidden>
     <button class="onglet actif" data-vue="journee">Journée</button>
+    <button class="onglet" data-vue="analyse">Analyse</button>
     <button class="onglet" data-vue="collaborateurs">Collaborateurs</button>
   </nav>
   <div class="entete-droite">
@@ -72,6 +74,42 @@
     <div class="compteurs" id="tuiles-jour"></div>
     <div class="liste-jour" id="liste-jour"></div>
     <p class="vide carte" id="vide-jour" hidden>Aucun collaborateur actif.</p>
+  </section>
+
+  <section id="vue-analyse" hidden>
+    <div class="ana-filtres">
+      <select id="ana-personne" aria-label="Collaborateur"></select>
+      <select id="ana-periode" aria-label="Période">
+        <option value="1" selected>1 mois</option>
+        <option value="2">2 mois</option>
+        <option value="6">6 mois</option>
+        <option value="12">12 mois</option>
+      </select>
+    </div>
+    <p class="discret ana-info" id="ana-info" role="status"></p>
+    <p class="vide carte" id="ana-vide" hidden></p>
+    <div id="ana-contenu" hidden>
+      <div class="compteurs" id="ana-tuiles"></div>
+      <div class="carte mois" id="ana-mois">
+        <div class="mois-tete">
+          <button class="fleche" type="button" id="mois-avant" aria-label="Mois précédent">‹</button>
+          <div aria-live="polite"><h2 id="mois-titre"></h2><p id="mois-sous"></p></div>
+          <button class="fleche" type="button" id="mois-apres" aria-label="Mois suivant">›</button>
+        </div>
+        <table class="valeurs">
+          <thead><tr><th scope="col">Entrée</th><th scope="col">Sortie</th><th scope="col">Pauses</th><th scope="col">Temps net</th><th scope="col">Inactif</th><th scope="col">Temps actif</th></tr></thead>
+          <tbody>
+            <tr class="nom-ligne"><th colspan="6" scope="rowgroup">Moyenne du mois, par jour</th></tr>
+            <tr class="moyenne" id="mois-moyennes"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table>
+        <div class="mois-corps">
+          <p class="legende"><span class="item"><span class="cle present"></span>Présent</span> <span class="item"><span class="cle inactif"></span>Inactif</span> <span class="item"><span class="cle pause"></span>Pause pointée</span> <span class="item"><span class="cle bande-cle"></span>Tendance</span></p>
+          <div class="graphe" id="ana-rythme"></div>
+          <p class="discret">Temps net = présence moins pauses. Temps actif = temps net moins inactivité. Inactif (à droite, total du jour) veut dire sans souris ni clavier, aussi au téléphone ou en réunion.</p>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 

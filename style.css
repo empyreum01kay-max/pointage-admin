@@ -190,3 +190,43 @@ dialog input:not([type=checkbox]) { width: 100%; }
 .corr-ajout { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .corr-ajout select, .corr-ajout input { flex: 1; min-width: 0; padding: 9px; border: 1px solid var(--ligne); border-radius: 10px; font: inherit; }
 dialog .corr-ajout input:not([type=checkbox]) { width: auto; }
+
+/* Analyse */
+.ana-filtres { display: flex; gap: 10px; margin-bottom: 14px; }
+.ana-filtres select { font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--ligne); border-radius: 8px; background: #fff; color: var(--texte); min-width: 0; }
+#ana-personne { flex: 1; max-width: 360px; }
+.ana-info { margin: -4px 0 12px; }
+.compteur.violet { border-top-color: #6D28D9; }
+.mois { overflow: hidden; }
+.mois-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--sombre); color: #fff; padding: 14px 18px; text-align: center; }
+.mois-tete h2 { font-size: 28px; font-weight: 700; line-height: 1.15; margin: 0; }
+.mois-tete p { margin: 2px 0 0; font-size: 14px; color: #D1D5DB; }
+.fleche { flex: none; width: 48px; height: 48px; border: 0; border-radius: 10px; background: #fff; color: var(--sombre); font: inherit; font-size: 30px; line-height: 1; cursor: pointer; }
+.fleche:hover { background: var(--bleu-clair); } .fleche:disabled { opacity: .25; cursor: default; }
+.valeurs { display: table; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.valeurs thead { display: table-header-group; } .valeurs tbody { display: table-row-group; }
+.valeurs tr, .valeurs tbody tr { display: table-row; box-shadow: none; }
+.valeurs th, .valeurs td, .valeurs td:first-child, .valeurs tbody tr:hover td { display: table-cell; width: auto; border: 0; background: none; text-align: center; padding: 0 8px 14px; font-size: 18px; font-weight: 600; }
+.valeurs thead th { color: var(--discret); font-size: 13px; padding: 14px 8px 8px; }
+.valeurs .nom-ligne th { color: var(--texte); font-size: 14px; text-align: left; padding: 10px 18px 6px; border-top: 1px solid var(--ligne); }
+.valeurs .moyenne td, .valeurs .moyenne td:first-child, .valeurs tbody tr.moyenne:hover td { font-size: 24px; font-weight: 700; }
+.mois-corps { padding: 16px 18px; }
+.legende { font-size: 14px; margin: 0 0 14px; }
+.legende .item { white-space: nowrap; margin-right: 14px; }
+.cle { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
+.cle.present { background: #B3D9F0; } .cle.inactif { background: #6D28D9; } .cle.pause { background: #D97706; } .cle.bande-cle { background: #E2D4F9; }
+.graphe { overflow: hidden; margin-bottom: 10px; }
+.graphe svg { display: block; }
+.graphe text { font-size: 11px; fill: var(--discret); font-variant-numeric: tabular-nums; }
+.graphe .inactif-jour { font-size: 13px; font-weight: 600; fill: var(--texte); }
+.graphe .grille { stroke: var(--ligne); }
+.graphe .bande { fill: #6D28D9; fill-opacity: .12; }
+.graphe .cible { fill: transparent; }
+@media (max-width: 760px) {
+  .onglet { padding: 10px 8px; }
+  .mois-tete { padding: 12px; } .mois-tete h2 { font-size: 23px; }
+  .valeurs th, .valeurs td, .valeurs td:first-child, .valeurs tbody tr:hover td { padding: 0 2px 12px; font-size: 14px; }
+  .valeurs thead th { font-size: 11px; padding: 12px 2px 8px; vertical-align: bottom; }
+  .valeurs .nom-ligne th, .mois-corps { padding-left: 14px; padding-right: 14px; }
+  .valeurs .moyenne td, .valeurs .moyenne td:first-child, .valeurs tbody tr.moyenne:hover td { font-size: 16px; }
+}
