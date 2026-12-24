@@ -210,16 +210,17 @@ dialog .corr-ajout input:not([type=checkbox]) { width: auto; }
 .valeurs thead th { color: var(--discret); font-size: 13px; padding: 14px 8px 8px; }
 .valeurs .nom-ligne th { color: var(--texte); font-size: 14px; text-align: left; padding: 10px 18px 6px; border-top: 1px solid var(--ligne); }
 .valeurs .moyenne td, .valeurs .moyenne td:first-child, .valeurs tbody tr.moyenne:hover td { font-size: 24px; font-weight: 700; }
-.valeurs #ana-jour th, .valeurs #ana-jour td, .valeurs #ana-jour tr:hover td { background: var(--fond); }
-.jour-inactif { background: var(--fond); margin: 0; padding: 0 18px 14px; min-height: 40px; }
-.plage { display: inline-block; background: #fff; border-left: 4px solid #6D28D9; border-radius: 4px; padding: 2px 8px; margin: 2px 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mois-corps { padding: 16px 18px; }
 .legende { font-size: 14px; margin: 0 0 14px; }
 .legende .item { white-space: nowrap; margin-right: 14px; }
 .cle { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
 .cle.present { background: #B3D9F0; } .cle.inactif { background: #6D28D9; } .cle.pause { background: #D97706; } .cle.bande-cle { background: #E2D4F9; }
 .graphe { overflow: hidden; margin-bottom: 10px; }
+.graphe { position: relative; }
 .graphe svg { display: block; }
+.jour-detail { position: absolute; left: 0; right: 0; background: var(--fond); border-radius: 0 0 8px 8px; padding: 10px 12px; font-size: 14px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.jour-detail .val { display: inline-block; margin-right: 20px; white-space: nowrap; }
+.jour-detail .val span { color: var(--discret); }
 .graphe text { font-size: 11px; fill: var(--discret); font-variant-numeric: tabular-nums; }
 .graphe .grille { stroke: var(--ligne); }
 .graphe .bande { fill: #6D28D9; fill-opacity: .12; }
@@ -231,6 +232,6 @@ dialog .corr-ajout input:not([type=checkbox]) { width: auto; }
   .mois-tete { padding: 12px; } .mois-tete h2 { font-size: 23px; }
   .valeurs th, .valeurs td, .valeurs td:first-child, .valeurs tbody tr:hover td { padding: 0 2px 12px; font-size: 14px; }
   .valeurs thead th { font-size: 11px; padding: 12px 2px 8px; vertical-align: bottom; }
-  .valeurs .nom-ligne th, .mois-corps { padding-left: 14px; padding-right: 14px; } .jour-inactif { padding: 0 14px 12px; }
+  .valeurs .nom-ligne th, .mois-corps { padding-left: 14px; padding-right: 14px; }
   .valeurs .moyenne td, .valeurs .moyenne td:first-child, .valeurs tbody tr.moyenne:hover td { font-size: 16px; }
 }
