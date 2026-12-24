@@ -190,3 +190,48 @@ dialog input:not([type=checkbox]) { width: 100%; }
 .corr-ajout { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .corr-ajout select, .corr-ajout input { flex: 1; min-width: 0; padding: 9px; border: 1px solid var(--ligne); border-radius: 10px; font: inherit; }
 dialog .corr-ajout input:not([type=checkbox]) { width: auto; }
+
+/* Analyse */
+.ana-filtres { display: flex; gap: 10px; margin-bottom: 14px; }
+.ana-filtres select, dialog select { font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--ligne); border-radius: 8px; background: #fff; color: var(--texte); min-width: 0; }
+#ana-personne { flex: 1; max-width: 360px; }
+dialog label select { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.compteur.violet { border-top-color: #6D28D9; }
+.bloc { padding: 16px 18px; margin-bottom: 14px; }
+.bloc h2 { margin-bottom: 4px; }
+.bloc p { margin: 4px 0 10px; }
+.tendance { border-top: 1px solid var(--ligne); padding: 12px 0; }
+.tendance:last-child { padding-bottom: 0; }
+.tendance strong { font-size: 16px; }
+.tend-tete { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tendance .btn { margin-top: 8px; }
+.tend-jours { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 14px; font-variant-numeric: tabular-nums; }
+.etiquette { background: var(--fond); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.bloc summary { cursor: pointer; color: #1B6FA3; padding: 6px 0; }
+.legende { font-size: 13px; }
+.cle { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legende .item { white-space: nowrap; margin-right: 10px; }
+.cle.actif { background: #2792D1; } .cle.present { background: #B3D9F0; } .cle.inactif { background: #6D28D9; } .cle.pause { background: #D97706; }
+.cle.bande-cle { background: #EDE4FB; }
+.lecture { font-weight: 600; min-height: 2.6em; }
+.graphe { overflow: hidden; }
+.graphe svg { display: block; }
+.graphe text { font-size: 11px; fill: var(--discret); font-variant-numeric: tabular-nums; }
+.graphe .grille { stroke: var(--ligne); }
+.graphe .bande { fill: #6D28D9; fill-opacity: .12; }
+.graphe .cible { fill: transparent; }
+.graphe .marque { cursor: pointer; outline: none; }
+.graphe .marque.choisi .cible, .graphe .marque:focus-visible .cible { fill: rgba(31,41,55,.08); }
+.ana-defile { overflow-x: auto; }
+.ana-table { display: table; width: 100%; font-variant-numeric: tabular-nums; }
+.ana-table thead { display: table-header-group; } .ana-table tbody { display: table-row-group; } .ana-table tfoot { display: table-footer-group; }
+.ana-table tr, .ana-table tbody tr { display: table-row; box-shadow: none; }
+.ana-table th, .ana-table td, .ana-table td:first-child { display: table-cell; width: auto; background: none; color: var(--texte); padding: 7px 8px; border-bottom: 1px solid var(--ligne); text-align: right; font-size: 13px; }
+.ana-table th:first-child { text-align: left; white-space: nowrap; }
+.ana-table tfoot th, .ana-table tfoot td { font-weight: 700; }
+.ana-notes { list-style: none; margin: 8px 0 0; padding: 0; }
+.ana-notes li { padding: 8px 0; border-top: 1px solid var(--ligne); }
+@media (max-width: 760px) {
+  .onglet { padding: 10px 8px; }
+  .ana-table th, .ana-table td, .ana-table td:first-child { padding: 7px 3px; font-size: 12px; }
+}

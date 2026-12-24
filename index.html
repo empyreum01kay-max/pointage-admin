@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="config.js"></script>
 <script src="msal-browser.min.js"></script>
+<script src="analyse.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -20,6 +21,7 @@
   <img src="logo.png" alt="Empyreum" class="logo">
   <nav id="onglets" class="onglets" hidden>
     <button class="onglet actif" data-vue="journee">Journée</button>
+    <button class="onglet" data-vue="analyse">Analyse</button>
     <button class="onglet" data-vue="collaborateurs">Collaborateurs</button>
   </nav>
   <div class="entete-droite">
@@ -73,6 +75,44 @@
     <div class="liste-jour" id="liste-jour"></div>
     <p class="vide carte" id="vide-jour" hidden>Aucun collaborateur actif.</p>
   </section>
+
+  <section id="vue-analyse" hidden>
+    <div class="ana-filtres">
+      <select id="ana-personne" aria-label="Collaborateur"></select>
+      <select id="ana-periode" aria-label="Période">
+        <option value="14">2 semaines</option>
+        <option value="28" selected>4 semaines</option>
+        <option value="56">8 semaines</option>
+      </select>
+    </div>
+    <p class="vide carte" id="ana-vide" hidden></p>
+    <div id="ana-contenu" hidden>
+      <div class="compteurs" id="ana-tuiles"></div>
+      <div class="carte bloc">
+        <h2>Tendances</h2>
+        <p class="discret">Une inactivité dit seulement que ni souris ni clavier n'ont servi. Téléphone, réunion ou lecture sur papier donnent la même image : à clarifier avec la personne.</p>
+        <div id="ana-tendances"></div>
+      </div>
+      <div class="carte bloc">
+        <h2>Temps par jour</h2>
+        <p class="legende"><span class="item"><span class="cle actif"></span>Temps actif</span> <span class="item"><span class="cle inactif"></span>Inactivité</span> <span class="discret">ensemble : temps net (présence moins pauses)</span></p>
+        <p class="lecture" id="ana-jours-lecture">Touchez un jour pour le détail.</p>
+        <div class="graphe" id="ana-jours"></div>
+        <details><summary>Tableau et totaux</summary><div class="ana-defile"><table class="ana-table" id="ana-table"></table></div></details>
+        <p class="discret">Le temps actif est un indicateur. Le temps de travail reste le temps net.</p>
+      </div>
+      <div class="carte bloc">
+        <h2>Déroulement des journées</h2>
+        <p class="legende"><span class="item"><span class="cle present"></span>Présent</span> <span class="item"><span class="cle inactif"></span>Inactif</span> <span class="item"><span class="cle pause"></span>Pause pointée</span> <span class="item"><span class="cle bande-cle"></span>Tendance</span></p>
+        <p class="lecture" id="ana-rythme-lecture">Touchez une ligne pour les heures.</p>
+        <div class="graphe" id="ana-rythme"></div>
+      </div>
+      <div class="carte bloc">
+        <h2>Suivi documenté</h2>
+        <ul class="ana-notes" id="ana-notes"></ul>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer id="pied" class="pied" hidden>
@@ -114,6 +154,20 @@
     <p class="erreur" id="corr-erreur"></p>
     <div class="boutons">
       <button class="btn sombre" value="ok">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-suivi">
+  <form method="dialog">
+    <h2 id="suivi-titre">Documenter</h2>
+    <p id="suivi-constat"></p>
+    <label>Statut<select id="suivi-statut"></select></label>
+    <label>Explication ou accord<input id="suivi-note" maxlength="300" placeholder="ex. réunion d'équipe chaque matin"></label>
+    <p class="erreur" id="suivi-erreur"></p>
+    <div class="boutons">
+      <button class="btn gris" value="annuler">Annuler</button>
+      <button class="btn sombre" type="button" id="suivi-enregistrer">Enregistrer</button>
     </div>
   </form>
 </dialog>
