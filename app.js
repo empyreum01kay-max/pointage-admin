@@ -674,6 +674,8 @@ async function enregistrerCorrection(l, jour, type, cible) {
   }
 }
 
+// « 13:43 » si c'est aujourd'hui, sinon « le 21 déc. à 13:43 »
+const fmtDepuis = (d) => (jourIso(d) === jourIso() ? '' : 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' à ') + fmtHeure(d);
 const SILENCE_MAX = 2 * 3600 * 1000;
 // Probleme de synchronisation OneDrive ? Seulement pour quelqu'un de pointe (present / en pause) : jamais le
 // week-end, le soir ou pour un PC eteint apres la Sortie. Renvoie {court, long} ou null.
@@ -683,8 +685,8 @@ function alerteSynchro(l) {
   const maintenant = Date.now();
   const ecrit = new Date(v.Ecrit);
   if (j.pointe && (j.etat === 'PRESENT' || j.etat === 'PAUSE') && maintenant - v.arrive > SILENCE_MAX) {
-    return { court: 'PC silencieux depuis ' + fmtHeure(v.arrive),
-      long: `${l.nom} : pointé(e) mais plus aucun signe du PC depuis ${fmtHeure(v.arrive)}. OneDrive bloqué sur ce PC, ou PC éteint sans Sortie.` };
+    return { court: 'PC silencieux depuis ' + fmtDepuis(v.arrive),
+      long: `${l.nom} : pointé(e) mais plus aucun signe du PC depuis ${fmtDepuis(v.arrive)}. OneDrive bloqué sur ce PC, ou PC éteint sans Sortie.` };
   }
   if (Number(v.EnAttente) > 0) {
     return { court: 'Pointages en attente sur le PC', long: `${l.nom} : des pointages restent sur le PC (dossier OneDrive pas accessible).` };
